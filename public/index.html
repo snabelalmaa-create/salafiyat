@@ -334,6 +334,13 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
   .no-print,.xbtn,.foot-acts,.inline-acts,.acts{display:none!important}
   .stmt,.rcpt,.st-head,.sumg div{box-shadow:none!important;border:1px solid #ddd}
 }
+.gfbar{position:relative;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#fff;border:1.5px solid #DCD6FF;border-radius:16px;padding:10px 12px;margin-bottom:12px;box-shadow:var(--sh)}
+.gfbar .lbl{font-weight:800;font-size:13px;color:var(--pri-d)}
+.gfchip{display:inline-flex;align-items:center;gap:6px;background:#EFEAFF;color:var(--pri-d);border:0;border-radius:999px;padding:6px 10px;font-weight:700;font-size:12.5px}
+.gfchip b{font-size:14px;line-height:1}
+.gfclr{margin-inline-start:auto;border:0;background:#FFE7EB;color:#C81E45;border-radius:10px;padding:7px 10px;font-weight:800;font-size:12.5px}
+.refresh.on{background:#fff;color:var(--pri-d)}
+.refresh .cnt{background:#EC4899;color:#fff;border-radius:999px;font-size:11px;padding:1px 6px}
 @media (min-width:1000px){
   body{background:#EEF0F8}
   .side{display:flex;flex-direction:column;position:fixed;top:0;bottom:0;right:0;width:260px;background:#fff;border-left:1px solid var(--line);padding:22px 16px;z-index:25;overflow-y:auto}
@@ -471,7 +478,7 @@ async function rpc(fn,args={}){let r;
 const T=()=>S.token;
 
 /* ========= state ========= */
-const S={cu:{pairs:[],items:[],pays:[]},cf:'open',notes:[],transfers:[],mt:'tr',tf:'all',view:'boot',token:lsGet('slf_token'),me:null,people:[],loans:[],reps:[],loaded:false,loading:false,
+const S={gf:(()=>{try{return Object.assign({pid:'',from:'',to:'',q:''},JSON.parse(lsGet('slf_gf')||'{}'))}catch(e){return {pid:'',from:'',to:'',q:''}}})(),cu:{pairs:[],items:[],pays:[]},cf:'open',notes:[],transfers:[],mt:'tr',tf:'all',view:'boot',token:lsGet('slf_token'),me:null,people:[],loans:[],reps:[],loaded:false,loading:false,
   tab:'home',lf:'all',rf:'all',q:'',sheet:null,lastSync:0};
 
 async function load(silent){if(!S.token||S.loading)return;S.loading=true;if(!silent)updRefresh();
@@ -512,16 +519,32 @@ function uname(id){if(!id)return '';if(S.me&&id===S.me.id)return 'أنت';return
 const TST={pending:{t:'بانتظار اعتماد المستلم',c:'amber'},confirmed:{t:'معتمد',c:'green'},rejected:{t:'مرفوض',c:'rose'},cancelled:{t:'ملغي',c:'gray'}};
 const tr=id=>S.transfers.find(t=>t.id===id);
 const localDay=v=>{if(!v)return '';if(String(v).length===10)return v;const d=new Date(v);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const gfOn=()=>!!(S.gf.pid||S.gf.from||S.gf.to||(S.gf.q||'').trim());
+const gfN=()=>[S.gf.pid,S.gf.from||S.gf.to,(S.gf.q||'').trim()].filter(Boolean).length;
+const gfD=d=>{if(!S.gf.from&&!S.gf.to)return true;d=localDay(d);if(!d)return false;return (!S.gf.from||d>=S.gf.from)&&(!S.gf.to||d<=S.gf.to)};
+const gfP=(...ids)=>!S.gf.pid||ids.includes(S.gf.pid);
+const gfQ=(...xs)=>{const q=(S.gf.q||'').trim();return !q||xs.filter(Boolean).join(' ').includes(q)};
+const gfLoan=l=>gfP(l.borrowerId,l.lenderId)&&gfD(l.date)&&gfQ(pname(l.borrowerId),pname(l.lenderId),l.code,l.notes);
+const gfRep=r=>{const l=loan(r.loanId);return !!l&&gfP(l.borrowerId,l.lenderId)&&gfD(r.date)&&gfQ(pname(l.borrowerId),pname(l.lenderId),r.code,l.code,r.notes,r.method)};
+const gfTr=t=>gfP(t.fromId,t.toId)&&gfD(t.date)&&gfQ(pname(t.fromId),pname(t.toId),t.code,t.description,t.method);
+const gfCu=i=>{const pr=cuPairOf(i);return !!pr&&gfP(pr.ownerId,pr.holderId)&&gfD(i.date)&&gfQ(i.code,i.description,pname(pr.ownerId),pname(pr.holderId))};
+function gfBar(){if(!gfOn())return '';const c=[];
+  if(S.gf.pid)c.push(`<button class="gfchip" data-act="gfDrop" data-id="pid">👤 ${esc(pname(S.gf.pid))} <b>×</b></button>`);
+  if(S.gf.from||S.gf.to)c.push(`<button class="gfchip" data-act="gfDrop" data-id="date">📅 ${S.gf.from?fdate(S.gf.from):'البداية'} ← ${S.gf.to?fdate(S.gf.to):'اليوم'} <b>×</b></button>`);
+  if((S.gf.q||'').trim())c.push(`<button class="gfchip" data-act="gfDrop" data-id="q">🔎 «${esc(S.gf.q.trim())}» <b>×</b></button>`);
+  return `<div class="gfbar"><span class="lbl">الفلتر:</span>${c.join('')}<button class="gfchip" data-act="gfOpen" style="background:#F1F0F8;color:var(--ink)">تعديل</button><button class="gfclr" data-act="gfClear">مسح الفلتر</button></div>`}
+function gfSave(){lsSet('slf_gf',JSON.stringify(S.gf));render();if(S.sheet&&S.sheet.type==='stmt')renderSheet()}
 function movements(){const mv=[];
   S.loans.forEach(l=>{if(['active','closed'].includes(l.status))mv.push({k:'loan',id:l.id,from:l.lenderId,to:l.borrowerId,amount:+l.amount,date:localDay(l.disbursedAt)||l.date,ts:l.createdAt,desc:`صرف سلفة ${l.code}${l.notes?' – '+l.notes:''}`})});
   S.reps.forEach(r=>{const l=loan(r.loanId);if(l&&r.status==='confirmed')mv.push({k:'rep',id:r.id,from:l.borrowerId,to:l.lenderId,amount:+r.amount,date:r.date,ts:r.createdAt,desc:`سداد سلفة ${l.code} – سند ${r.code}${r.notes?' – '+r.notes:''}`})});
   return mv.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0))}
-function statement(pid,cp){let bal=0,inn=0,ow=0;const byCp={};const lines=[];
+function statement(pid,cp,ranged){let bal=0,inn=0,ow=0,open=0;const byCp={};const lines=[];const fr=ranged?S.gf.from:'',to=ranged?S.gf.to:'';
   movements().forEach(m=>{if(m.from!==pid&&m.to!==pid)return;const other=m.from===pid?m.to:m.from;const cr=m.from===pid?m.amount:0,db=m.to===pid?m.amount:0;
-    byCp[other]=(byCp[other]||0)+cr-db;if(cp&&other!==cp)return;bal+=cr-db;inn+=cr;ow+=db;lines.push({...m,other,cr,db,bal:Math.round(bal*100)/100})});
+    byCp[other]=(byCp[other]||0)+cr-db;if(cp&&other!==cp)return;if(to&&m.date>to)return;if(fr&&m.date<fr){open+=cr-db;bal+=cr-db;return}
+    if(ranged&&!gfQ(m.desc,pname(other)))return;bal+=cr-db;inn+=cr;ow+=db;lines.push({...m,other,cr,db,bal:Math.round(bal*100)/100})});
   Object.keys(byCp).forEach(k=>byCp[k]=Math.round(byCp[k]*100)/100);
-  return {lines,inn,ow,net:Math.round(bal*100)/100,byCp}}
-function trLinesFor(pid,cp){return S.transfers.filter(t=>t.status==='confirmed'&&(t.fromId===pid||t.toId===pid)&&(!cp||t.fromId===cp||t.toId===cp))
+  return {lines,inn,ow,net:Math.round(bal*100)/100,byCp,open:Math.round(open*100)/100}}
+function trLinesFor(pid,cp,ranged){return S.transfers.filter(t=>t.status==='confirmed'&&(t.fromId===pid||t.toId===pid)&&(!cp||t.fromId===cp||t.toId===cp)&&(!ranged||(gfD(t.date)&&gfQ(t.description,t.code,pname(t.fromId),pname(t.toId)))))
   .map(t=>({id:t.id,date:t.date,ts:t.createdAt,desc:t.description+(t.method?` (${t.method})`:''),other:t.fromId===pid?t.toId:t.fromId,gave:t.fromId===pid?t.amount:0,got:t.toId===pid?t.amount:0}))
   .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0))}
 function pendingFor(pid,cp){const out=[];
@@ -547,7 +570,7 @@ const TITLES={cust:'باقي العهدة',home:'نظرة عامة',loans:'ال�
 function render(){const root=$('#root');
   if(S.view==='boot'){root.innerHTML=`<div class="auth"><div class="auth-card" style="text-align:center"><div class="auth-logo">${IC.logo}</div><h2>سلفتي</h2><div class="sub">جاري التحميل…</div></div></div>`;return}
   if(S.view==='login'||S.view==='setup'){if(!root.querySelector('.auth form'))root.innerHTML=authView();else if(root.querySelector('.auth form').dataset.form!==S.view)root.innerHTML=authView();return}
-  if(!root.querySelector('.wrap')){root.innerHTML=`<div class="wrap"><header class="top"><div class="hdr-row"><div class="brand"><div class="logo">${IC.logo.replace('34px','26px').replace('34px','26px')}</div><div><h1>سلفتي</h1><p>سجل السلف والطلبات والاستردادات</p></div></div><div id="hdrUser"></div></div><div class="hdr-row" style="margin-top:16px"><div class="page-title" id="pageTitle" style="margin:0"></div><button class="refresh" data-act="refresh" id="refBtn">${IC.ref}<span id="refTxt">تحديث</span></button></div></header><div class="banner" id="banner"></div><main id="view"></main></div>${NAV}<aside class="side" id="side"></aside>`}
+  if(!root.querySelector('.wrap')){root.innerHTML=`<div class="wrap"><header class="top"><div class="hdr-row"><div class="brand"><div class="logo">${IC.logo.replace('34px','26px').replace('34px','26px')}</div><div><h1>سلفتي</h1><p>سجل السلف والطلبات والاستردادات</p></div></div><div id="hdrUser"></div></div><div class="hdr-row" style="margin-top:16px"><div class="page-title" id="pageTitle" style="margin:0"></div><div style="display:flex;gap:8px"><button class="refresh" data-act="gfOpen" id="gfBtn">🔍 <span>فلترة</span></button><button class="refresh" data-act="refresh" id="refBtn">${IC.ref}<span id="refTxt">تحديث</span></button></div></div></header><div class="banner" id="banner"></div><main id="view"></main></div>${NAV}<aside class="side" id="side"></aside>`}
   $('#side').innerHTML=sideHTML();
   $('#hdrUser').innerHTML=S.me?`<button class="uchip" data-act="account">${esc(S.me.name)}${isAdmin()?' · مدير':''}</button>`:'';
   $('#pageTitle').textContent=TITLES[S.tab];
@@ -555,7 +578,8 @@ function render(){const root=$('#root');
   updRefresh();
   const qFocused=document.activeElement&&document.activeElement.id==='q';
   if(qFocused&&S.tab==='loans')$('#loanList').innerHTML=loansListHTML();
-  else $('#view').innerHTML=!S.loaded?'<div class="skel" style="height:150px"></div><div class="skel"></div><div class="skel"></div>':({home:vHome,loans:vLoans,reps:vReps,people:vPeople,cust:vCust})[S.tab]();
+  else $('#view').innerHTML=!S.loaded?'<div class="skel" style="height:150px"></div><div class="skel"></div><div class="skel"></div>':gfBar()+({home:vHome,loans:vLoans,reps:vReps,people:vPeople,cust:vCust})[S.tab]();
+  {const gb=$('#gfBtn');if(gb){gb.classList.toggle('on',gfOn());gb.innerHTML=gfOn()?`🔍 <span>فلترة</span> <span class="cnt">${gfN()}</span>`:'🔍 <span>فلترة</span>'}}
   document.querySelectorAll('.cust-tab').forEach(b=>b.style.display=S.cu.pairs.length?'':'none');
   if(S.tab==='cust'&&!S.cu.pairs.length)S.tab='home';
   document.querySelectorAll('.nav button[data-act=tab],.snav button[data-act=tab]').forEach(x=>x.classList.toggle('on',x.dataset.id===S.tab));
@@ -620,10 +644,11 @@ function vHome(){
   if(isAdmin()&&S.people.filter(p=>p.has_login).length<2)h+=`<div class="lcard" style="margin-top:16px;background:linear-gradient(135deg,#EFEAFF,#FFEFF7)" data-act="newPerson"><div class="lc-top"><div class="av" style="background:linear-gradient(135deg,#6C5CE7,#EC4899)">${IC.user}</div><div class="lc-who"><b>أضف الموظفين</b><span>أعطِ كل موظف اسم مستخدم ورمزاً ليدخل ويعتمد سلفه بنفسه</span></div></div></div>`;
   if(!S.loans.length){h+=`<div style="margin-top:18px">${emptyBox('ابدأ بأول سلفة','سجّل سلفة أعطيتها لأحد، أو قدّم طلب سلفة.','<button class="btn pri" data-act="newRequest">'+IC.plus+' طلب سلفة</button>')}</div>`;return h}
   h+='<div class="cols"><div>';
-  if(t.length){h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div>`+t.slice(0,6).map(x=>x.cp?cuPayCard(x.cp,true):x.t?trCard(x.t,true):x.r?repCard(x.r,true):loanCard(x.l,`<div class="hint" style="margin:10px 0 0;color:#B76E00;font-weight:700">● ${x.why}</div>`)).join('')}
+  const tf=t.filter(x=>x.cp?gfCu(cuItem(x.cp.itemId)||{}):x.t?gfTr(x.t):x.r?gfRep(x.r):gfLoan(x.l));
+  if(tf.length){h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div>`+tf.slice(0,gfOn()?50:6).map(x=>x.cp?cuPayCard(x.cp,true):x.t?trCard(x.t,true):x.r?repCard(x.r,true):loanCard(x.l,`<div class="hint" style="margin:10px 0 0;color:#B76E00;font-weight:700">● ${x.why}</div>`)).join('')}
   else h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div><div class="panel" style="padding:18px;color:var(--mut);text-align:center">لا يوجد شي ينتظر إجراءك ✨</div>`;
   h+='</div><div>';
-  const ev=[];S.loans.forEach(l=>(l.log||[]).forEach(e=>ev.push({e,l})));ev.sort((a,b)=>(b.e.at||0)-(a.e.at||0));
+  const ev=[];S.loans.filter(l=>gfP(l.borrowerId,l.lenderId)&&gfQ(pname(l.borrowerId),pname(l.lenderId),l.code,l.notes)).forEach(l=>(l.log||[]).forEach(e=>{if(gfD(e.at))ev.push({e,l})}));ev.sort((a,b)=>(b.e.at||0)-(a.e.at||0));
   if(ev.length){h+=`<div class="sec"><h2>آخر الحركات</h2><button class="lnk" data-act="tab" data-id="loans">كل السلف</button></div><div class="panel">`+ev.slice(0,8).map(({e,l})=>{const T=LOGT[e.t]||[e.t,'•'];
     return `<div class="act-row" data-act="openLoan" data-id="${l.id}" style="cursor:pointer"><div class="act-dot" style="background:${hue(pname(l.borrowerId))}22">${T[1]}</div><div class="t">${esc(T[0])} · <b>${esc(pname(l.borrowerId))}</b><small>${ago(e.at)}${uname(e.by)?' · بواسطة '+esc(uname(e.by)):''}</small></div><b style="font-size:14px">${money(e.amt??l.amount)}</b></div>`}).join('')+`</div>`}
   return h+'</div></div>'}
@@ -633,12 +658,12 @@ function loanFilterMatch(l,f=S.lf){
   if(f==='active')return l.status==='active';if(f==='late')return isLate(l);if(f==='closed')return l.status==='closed';
   if(f==='rejected')return ['rejected','cancelled'].includes(l.status);return true}
 function loansListHTML(){const q=S.q.trim();
-  const list=S.loans.filter(l=>loanFilterMatch(l)).filter(l=>!q||[pname(l.borrowerId),pname(l.lenderId),l.code,l.notes].join(' ').includes(q)).sort(byNew);
+  const list=S.loans.filter(gfLoan).filter(l=>loanFilterMatch(l)).filter(l=>!q||[pname(l.borrowerId),pname(l.lenderId),l.code,l.notes].join(' ').includes(q)).sort(byNew);
   return list.length?list.map(l=>loanCard(l)).join(''):emptyBox('لا توجد سلف هنا','جرّب فلتراً آخر أو أضف سلفة جديدة.')}
 function vLoans(){
   const F=[['all','الكل'],['pending','بانتظار'],['active','سارية'],['late','متأخرة'],['closed','مسددة'],['rejected','مرفوضة/ملغاة']];
   return `<div class="search">${IC.search}<input id="q" placeholder="ابحث بالاسم أو رقم السلفة…" value="${esc(S.q)}"></div>
-  <div class="filters">${F.map(([k,t])=>`<button class="fbtn ${S.lf===k?'on':''}" data-act="lf" data-id="${k}">${t}<i>${S.loans.filter(l=>loanFilterMatch(l,k)).length}</i></button>`).join('')}</div>
+  <div class="filters">${F.map(([k,t])=>`<button class="fbtn ${S.lf===k?'on':''}" data-act="lf" data-id="${k}">${t}<i>${S.loans.filter(gfLoan).filter(l=>loanFilterMatch(l,k)).length}</i></button>`).join('')}</div>
   <div id="loanList">${loansListHTML()}</div>`}
 
 function repCard(r,withActs){const l=loan(r.loanId);if(!l)return '';
@@ -655,9 +680,9 @@ function trCard(t,withActs){const me=S.me.id;
 function vReps(){
   const seg=`<div class="seg"><button class="${S.mt==='tr'?'on':''}" data-act="mt" data-id="tr">🔁 التسليم والاستلام</button><button class="${S.mt==='rep'?'on':''}" data-act="mt" data-id="rep">🧾 سندات سداد السلف</button></div>`;
   if(S.mt==='tr'){const F=[['all','الكل'],['pending','بانتظار الاعتماد'],['confirmed','معتمدة'],['rejected','مرفوضة/ملغاة']];
-    const list=S.transfers.filter(t=>S.tf==='all'||(S.tf==='rejected'?['rejected','cancelled'].includes(t.status):t.status===S.tf)).sort(byNew);
-    const tot=S.transfers.filter(t=>t.status==='confirmed').reduce((a,t)=>a+t.amount,0);const pend=S.transfers.filter(t=>t.status==='pending').length;
-    return `<div class="hero"><div class="hero-main"><div class="hero-l">إجمالي التسليمات المعتمدة</div><div class="hero-n">${money(tot)}<small>ر.س</small></div><div class="hero-s">${S.transfers.length} حركة · ${pend} بانتظار اعتماد المستلم</div></div>
+    const list=S.transfers.filter(gfTr).filter(t=>S.tf==='all'||(S.tf==='rejected'?['rejected','cancelled'].includes(t.status):t.status===S.tf)).sort(byNew);
+    const trs=S.transfers.filter(gfTr);const tot=trs.filter(t=>t.status==='confirmed').reduce((a,t)=>a+t.amount,0);const pend=trs.filter(t=>t.status==='pending').length;
+    return `<div class="hero"><div class="hero-main"><div class="hero-l">إجمالي التسليمات المعتمدة</div><div class="hero-n">${money(tot)}<small>ر.س</small></div><div class="hero-s">${trs.length} حركة${gfOn()?' (ضمن الفلتر)':''} · ${pend} بانتظار اعتماد المستلم</div></div>
      <button class="btn pri" style="margin-top:14px" data-act="newTr">${IC.plus} تسليم / استلام جديد</button></div>
      <div style="height:14px"></div>${seg}
      <div class="filters" style="padding-top:0">${F.map(([k,t])=>`<button class="fbtn ${S.tf===k?'on':''}" data-act="tf" data-id="${k}">${t}</button>`).join('')}</div>
@@ -665,7 +690,7 @@ function vReps(){
   return vRepsOld().replace('<div class="filters">',seg+'<div class="filters">')}
 function vRepsOld(){
   const F=[['all','الكل'],['pending','بانتظار التأكيد'],['confirmed','مؤكدة'],['rejected','مرفوضة']];
-  const list=S.reps.filter(r=>S.rf==='all'||r.status===S.rf).sort(byNew);
+  const list=S.reps.filter(gfRep).filter(r=>S.rf==='all'||r.status===S.rf).sort(byNew);
   const tot=S.reps.filter(r=>r.status==='confirmed').reduce((a,r)=>a+(+r.amount||0),0);
   return `<div class="hero"><div class="hero-l">إجمالي المبالغ المستردة المؤكدة</div><div class="hero-n">${money(tot)}<small>ر.س</small></div><div class="hero-s">${S.reps.length} سند · ${S.reps.filter(r=>r.status==='pending').length} بانتظار التأكيد</div>
    <button class="btn teal block" style="margin-top:14px" data-act="newRep">${IC.plus} سند استرداد جديد</button></div>
@@ -685,7 +710,7 @@ function vPeople(){const m=S.me;const b=balOf(m);
   if(!isAdmin())return h+'<div></div></div>';
   h+=`<div><div class="sec"><h2>كل الحسابات</h2><button class="lnk" data-act="newPerson">+ شخص</button></div><div class="panel" style="padding:4px 14px">`;
   return h+vPeopleList()+'</div></div></div>'}
-function vPeopleList(){const list=[...S.people].sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+function vPeopleList(){const list=[...S.people].filter(p=>(!S.gf.pid||p.id===S.gf.pid)&&gfQ(p.name,p.phone,p.username)).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
   return list.map(p=>{const b=balOf(p);return `<div class="cp-row" data-act="openPerson" data-id="${p.id}">${avatar(p.name,'sm')}<div class="t"><b>${esc(p.name)}${p.id===S.me.id?'<span class="me-tag">أنت</span>':''}${roleTag(p)}</b><small>${p.phone?esc(p.phone)+' · ':''}له ${money(b.inn)} · عليه ${money(b.ow)}</small></div>${balTxt(b.net)}</div>`}).join('')||'<div class="hint">لا يوجد أشخاص.</div>'}
 function vPeopleOld(){
   let list=[...S.people].sort((a,b)=>a.name.localeCompare(b.name,'ar'));
@@ -722,6 +747,7 @@ function renderSheet(){const s=S.sheet;if(!s)return;const el=$('#sheet');const s
   else if(s.type==='stmt')h=stmtSheet(s.id,s.cp);
   else if(s.type==='cuForm')h=cuForm(s.kind,s.id);
   else if(s.type==='cuv')h=cuSheet(s.id);
+  else if(s.type==='gf')h=gfSheet();
   el.innerHTML=h;el.scrollTop=st;
   if(['loanForm','repForm','personForm','editLoan','trForm','cuForm'].includes(s.type))setTimeout(()=>el.querySelector('input:not([readonly]):not([type=date]):not([type=checkbox])')?.focus(),250)}
 
@@ -911,17 +937,18 @@ function trSheet(id){const t=tr(id);if(!t)return head('الحركة')+'<div clas
    <div class="sig"><div>توقيع المستلم</div><div>توقيع المسلِّم</div></div></div>
    ${acts}
    <div class="foot-acts"><button class="btn ghost" data-act="copyTr" data-id="${t.id}">${IC.copy} نسخ</button><button class="btn ghost" data-act="print">🖨️ طباعة</button>${isAdmin()?`<button class="btn rose" data-act="trDel" data-id="${t.id}">حذف</button>`:''}</div></div>`}
-function stmtSheet(pid,cp){const p=person(pid);if(!p)return head('كشف حساب');const st=statement(pid,cp||null);const pend=pendingFor(pid,cp||null);const trl=trLinesFor(pid,cp||null);
+function stmtSheet(pid,cp){const p=person(pid);if(!p)return head('كشف حساب');if(!cp&&S.gf.pid&&S.gf.pid!==pid)cp=S.gf.pid;const st=statement(pid,cp||null,true);const pend=pendingFor(pid,cp||null).filter(x=>gfD(x.date));const trl=trLinesFor(pid,cp||null,true);
   const cps=[...new Set([...Object.keys(statement(pid).byCp),...trLinesFor(pid).map(x=>x.other)])];const me=pid===S.me.id;
   return head('كشف حساب')+`<div class="sh-body">
-   <div class="st-head">${avatar(p.name)}<div class="t"><b>${esc(p.name)}</b><small>${cp?'مع '+esc(pname(cp)):'مع جميع الأطراف'} · حتى ${fdate(today())}</small></div></div>
+   <div class="st-head">${avatar(p.name)}<div class="t"><b>${esc(p.name)}</b><small>${cp?'مع '+esc(pname(cp)):'مع جميع الأطراف'} · ${S.gf.from||S.gf.to?`من ${S.gf.from?fdate(S.gf.from):'البداية'} إلى ${fdate(S.gf.to||today())}`:'حتى '+fdate(today())}</small></div></div>
    ${cps.length>1||cp?`<div class="filters no-print"><button class="fbtn ${!cp?'on':''}" data-act="openStmt" data-id="${pid}">الكل</button>${cps.map(k=>`<button class="fbtn ${cp===k?'on':''}" data-act="openStmt" data-id="${pid}" data-cp="${k}">${esc(pname(k))}</button>`).join('')}</div>`:''}
    <div class="sumg"><div><small>${me?'سلف صرفتها وسداد دفعته':'سلف صرفها وسداد دفعه'} (له)</small><b class="amt-g">${money(st.inn)}</b></div><div><small>${me?'سلف استلمتها وسداد استلمته':'سلف استلمها وسداد استلمه'} (عليه)</small><b class="amt-r">${money(st.ow)}</b></div><div><small>الرصيد</small><b>${balTxt(st.net)}</b></div></div>
    ${!cp&&Object.keys(st.byCp).length?`<div class="sec"><h2>الرصيد مع كل طرف</h2></div><div class="panel" style="padding:4px 14px">${cpRows(pid,st.byCp)}</div>`:''}
    <div class="sec"><h2>السلف والسداد (${st.lines.length})</h2></div>
    ${st.lines.length?`<table class="stmt"><thead><tr><th>التاريخ</th><th>البيان</th>${cp?'':'<th>الطرف</th>'}<th class="num">له</th><th class="num">عليه</th><th class="num">الرصيد</th></tr></thead><tbody>
+    ${S.gf.from&&st.open?`<tr><td class="d">${fdate(S.gf.from)}</td><td class="b">رصيد سابق (قبل بداية الفترة)</td>${cp?'':'<td class="c"></td>'}<td class="num cr nil"></td><td class="num db nil"></td><td class="num bal">${balTxt(st.open)}</td></tr>`:''}
     ${st.lines.map(l=>`<tr class="clk" data-act="openMv" data-id="${l.k}:${l.id}"><td class="d">${fdate(l.date)}</td><td class="b">${esc(l.desc)}</td>${cp?'':`<td class="c">${l.cr?'إلى':'من'} ${esc(pname(l.other))}</td>`}<td class="num cr ${l.cr?'':'nil'}">${l.cr?`<span class="amt-g">${money(l.cr)}</span>`:''}</td><td class="num db ${l.db?'':'nil'}">${l.db?`<span class="amt-r">${money(l.db)}</span>`:''}</td><td class="num bal">${balTxt(l.bal)}</td></tr>`).join('')}
-    </tbody><tfoot><tr><td class="b" colspan="${cp?2:3}">الإجمالي</td><td class="num cr"><span class="amt-g">${money(st.inn)}</span></td><td class="num db"><span class="amt-r">${money(st.ow)}</span></td><td class="num bal">${balTxt(st.net)}</td></tr></tfoot></table>`:'<div class="panel" style="padding:18px;text-align:center;color:var(--mut)">لا توجد سلف أو سدادات.</div>'}
+    </tbody><tfoot><tr><td class="b" colspan="${cp?2:3}">الإجمالي</td><td class="num cr"><span class="amt-g">${money(st.inn)}</span></td><td class="num db"><span class="amt-r">${money(st.ow)}</span></td><td class="num bal">${balTxt(st.net)}</td></tr></tfoot></table>`:`<div class="panel" style="padding:18px;text-align:center;color:var(--mut)">${gfOn()?'لا توجد سلف أو سدادات ضمن الفلتر.':'لا توجد سلف أو سدادات.'}${S.gf.from&&st.open?'<br>الرصيد السابق: '+balTxt(st.open):''}</div>`}
    ${trl.length?`<div class="sec"><h2>🔁 التسليم والاستلام (${trl.length}) <small style="font-weight:500;color:var(--mut);font-size:12px">تحويلات موثّقة، ما تأثر على الرصيد</small></h2></div>
     <table class="stmt"><thead><tr><th>التاريخ</th><th>البيان</th><th>الطرف</th><th class="num">${me?'سلّمت':'سلّم'}</th><th class="num">${me?'استلمت':'استلم'}</th></tr></thead><tbody>
     ${trl.map(l=>`<tr class="clk" data-act="openTr" data-id="${l.id}"><td class="d">${fdate(l.date)}</td><td class="b">${esc(l.desc)}</td><td class="c">${l.gave?'إلى':'من'} ${esc(pname(l.other))}</td><td class="num cr ${l.gave?'':'nil'}">${l.gave?`<span style="color:#6D3FE0;font-weight:800">${money(l.gave)}</span>`:''}</td><td class="num db ${l.got?'':'nil'}">${l.got?`<span style="color:#6D3FE0;font-weight:800">${money(l.got)}</span>`:''}</td></tr>`).join('')}
@@ -956,7 +983,7 @@ function cuPayCard(x,withActs){const it=cuItem(x.itemId);if(!it)return '';const 
 function vCust(){return S.cu.pairs.map(pr=>{const own=cuOwner(pr);const items=S.cu.items.filter(i=>i.pairId===pr.id);
   const open=items.filter(i=>i.status==='open');const rem=open.reduce((a,i)=>a+cuRem(i),0);const pend=open.reduce((a,i)=>a+cuPend(i),0);
   const pendPays=S.cu.pays.filter(x=>x.status==='pending'&&items.some(i=>i.id===x.itemId));
-  const F=[['open','المستحقة'],['settled','المسددة'],['all','الكل']];const list=items.filter(i=>S.cf==='all'?true:i.status===S.cf).sort(byNew);
+  const F=[['open','المستحقة'],['settled','المسددة'],['all','الكل']];const list=items.filter(gfCu).filter(i=>S.cf==='all'?true:i.status===S.cf).sort(byNew);
   return `<div class="hero"><div class="hero-main"><div class="hero-l">${own?`الباقي لـ ${esc(pname(pr.holderId))} من العهدة`:`الباقي لك عند ${esc(pname(pr.ownerId))} من العهدة`}</div>
     <div class="hero-n">${money(rem)}<small>ر.س</small></div><div class="hero-s">${open.length} بند مستحق${pend?` · ${money(pend)} بانتظار اعتماد الاستلام`:''} · خاص بين ${esc(pname(pr.ownerId))} و${esc(pname(pr.holderId))} 🔒</div></div>
     ${own?`<button class="btn pri" style="margin-top:14px" data-act="newCu" data-id="${pr.id}">${IC.plus} تسجيل باقي عهدة</button>`:''}</div>
@@ -999,6 +1026,16 @@ function cuSheet(id){const it=cuItem(id);if(!it)return head('باقي العهد
      ${p.note?`<div style="font-size:13px;margin-top:6px">📝 ${esc(p.note)}</div>`:''}${p.rejectNote?`<div style="font-size:13px;margin-top:6px;color:#C81E45">سبب الرفض: ${esc(p.rejectNote)}</div>`:''}
      ${p.status==='pending'?(pr.holderId===S.me.id?`<div class="inline-acts"><button class="btn green" data-act="cuConfirm" data-id="${p.id}">اعتماد الاستلام</button><button class="btn rose" data-act="cuReject" data-id="${p.id}">رفض</button></div>`:own?`<div class="inline-acts"><button class="btn ghost" data-act="cuCancelPay" data-id="${p.id}">إلغاء التنفيذ</button></div>`:''):''}</div>`).join(''):'<div class="hint">لا توجد عمليات تنفيذ بعد.</div>'}
    <div class="foot-acts"><button class="btn ghost" data-act="copyCu" data-id="${it.id}">${IC.copy} نسخ</button><button class="btn ghost" data-act="print">🖨️ طباعة</button></div></div>`}
+function gfSheet(){const g=S.gf;const ppl=[...S.people].sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+  const P=[['today','اليوم'],['week','هذا الأسبوع'],['month','هذا الشهر'],['lmonth','الشهر الماضي'],['year','هذه السنة'],['all','كل الفترات']];
+  return head('فلترة البرنامج')+`<form class="sh-body" data-form="gf" autocomplete="off">
+   <div class="hint" style="margin:0 0 14px">الفلتر يتطبق على كل الأقسام: الرئيسية، السلف، الحركات، السندات، باقي العهدة، الحسابات وكشوف الحساب، لين تمسحه.</div>
+   <div class="fld"><label>🔎 بحث</label><input class="inp" name="q" value="${esc(g.q||'')}" placeholder="اسم، رقم سند، كلمة من البيان أو الملاحظات…"></div>
+   <div class="fld"><label>👤 الطرف</label><select class="inp" name="pid"><option value="">كل الأطراف</option>${ppl.map(p=>`<option value="${p.id}" ${g.pid===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+   <div class="fld"><label>📅 الفترة</label><div class="chips-sel" style="margin-top:0">${P.map(([k,t])=>`<button type="button" data-act="gfPreset" data-id="${k}">${t}</button>`).join('')}</div></div>
+   <div class="row2"><div class="fld"><label>من</label>${dateField('from',g.from,{optional:true})}</div><div class="fld"><label>إلى</label>${dateField('to',g.to,{optional:true})}</div></div>
+   <div class="foot-acts" style="margin-top:6px"><button class="btn pri" type="submit">تطبيق الفلتر</button><button class="btn rose" type="button" data-act="gfClear">مسح</button></div></form>`}
+function setDF(form,name,iso){form.querySelector(`input[name="${name}"]`).value=iso||'';const b=form.querySelector(`.dpbtn[data-id="${name}"]`);if(b)b.innerHTML=iso?esc(fdate(iso)):'<span style="color:#A3A1BC;font-weight:500">اختر التاريخ</span>'}
 function personSheet(id){const p=person(id);if(!p)return head('الشخص')+'<div class="sh-body">'+emptyBox('غير موجود','')+'</div>';
   const b=balOf(p);const ls=S.loans.filter(l=>l.lenderId===p.id||l.borrowerId===p.id).sort(byNew);const isMe=p.id===S.me.id;
   return head('ملف الشخص')+`<div class="sh-body">
@@ -1094,6 +1131,8 @@ async function submitCuPay(f){const fd=new FormData(f);const it=cuItem(f.dataset
   if(!(amt>0))return toast(ERR.BAD_AMOUNT,'err');if(amt>cuRem(it)-cuPend(it)+0.001)return toast(ERR.EXCEEDS,'err');
   const pr=cuPairOf(it);
   if(await act('slf_custody_pay',{p_item:it.id,p_amount:amt,p_date:fd.get('date')||null,p_method:fd.get('method')||'',p_note:String(fd.get('note')||'').trim()},`أُرسل التنفيذ إلى ${pname(pr.holderId)} لاعتماد الاستلام`))openSheet({type:'cuv',id:it.id})}
+function submitGf(f){const fd=new FormData(f);let fr=fd.get('from')||'',to=fd.get('to')||'';if(fr&&to&&fr>to)[fr,to]=[to,fr];
+  S.gf={q:String(fd.get('q')||'').trim(),pid:fd.get('pid')||'',from:fr,to};closeSheet();gfSave();toast(gfOn()?'تم تطبيق الفلتر':'تم مسح الفلتر','ok')}
 async function submitPin(f){const fd=new FormData(f);const nw=normPin(fd.get('new'));if(!/^[0-9]{4,8}$/.test(nw))return toast(ERR.BAD_PIN,'err');
   if(await act('slf_change_pin',{p_old:String(fd.get('old')||''),p_new:nw},'تم تغيير الرمز'))f.reset()}
 
@@ -1123,6 +1162,14 @@ const H={
   repHalf:()=>{const l=loan($('#repLoan').value);$('#repAmt').value=Math.round(remaining(l)/2*100)/100},
   editLoan:id=>openSheet({type:'editLoan',id}),
   newTr:()=>openSheet({type:'trForm'}),
+  gfOpen:()=>openSheet({type:'gf'}),
+  gfClear:()=>{S.gf={pid:'',from:'',to:'',q:''};if(S.sheet&&S.sheet.type==='gf')closeSheet();gfSave()},
+  gfDrop:k=>{if(k==='date'){S.gf.from='';S.gf.to=''}else S.gf[k]='';gfSave()},
+  gfPreset:(k,el)=>{const f=el.closest('form');const d=new Date();const y=d.getFullYear(),m=d.getMonth();let fr='',to='';
+    if(k==='today'){fr=to=today()}else if(k==='week'){const s0=new Date(y,m,d.getDate()-d.getDay());fr=isoOf(s0.getFullYear(),s0.getMonth(),s0.getDate());to=today()}
+    else if(k==='month'){fr=isoOf(y,m,1);to=today()}else if(k==='lmonth'){const s0=new Date(y,m-1,1),e0=new Date(y,m,0);fr=isoOf(s0.getFullYear(),s0.getMonth(),1);to=isoOf(e0.getFullYear(),e0.getMonth(),e0.getDate())}
+    else if(k==='year'){fr=isoOf(y,0,1);to=today()}
+    setDF(f,'from',fr);setDF(f,'to',to);el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el))},
   newCu:id=>openSheet({type:'cuForm',kind:'add',id}),
   openCu:id=>openSheet({type:'cuv',id}),
   cuExec:id=>openSheet({type:'cuForm',kind:'pay',id}),
@@ -1169,7 +1216,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');
   if(!t){if(e.target.id==='sheetWrap')closeSheet();if(e.target.id==='dlg')dlgClose(false);if(e.target.id==='dp')closeDP();return}
   const f=H[t.dataset.act];if(f){e.stopPropagation();f(t.dataset.id,t,e)}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
-  const run={loan:submitLoan,rep:submitRep,person:submitPerson,login:submitAuth,setup:submitAuth,pin:submitPin,editLoan:submitEditLoan,note:submitNote,tr:submitTr,cuAdd:submitCuAdd,cuPay:submitCuPay}[f.dataset.form];
+  const run={loan:submitLoan,rep:submitRep,person:submitPerson,login:submitAuth,setup:submitAuth,pin:submitPin,editLoan:submitEditLoan,note:submitNote,tr:submitTr,cuAdd:submitCuAdd,cuPay:submitCuPay,gf:submitGf}[f.dataset.form];
   if(run){const b=f.querySelector('button[type=submit],button:not([type])');if(b)b.disabled=true;Promise.resolve(run(f)).finally(()=>{if(b)b.disabled=false})}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#loanList').innerHTML=loansListHTML()}});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.dp&&S.dp){S.dp[e.target.dataset.dp]=+e.target.value;renderDP();return}if(e.target.id==='repLoan'){const l=loan(e.target.value);$('#repAmt').value=remaining(l);$('#repCheck').innerHTML=repCheckHTML(l)}});

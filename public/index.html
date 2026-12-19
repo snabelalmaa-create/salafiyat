@@ -588,6 +588,7 @@ function todo(){const out=[];
   S.reps.forEach(r=>{const l=loan(r.loanId);if(l&&r.status==='pending'&&canAct(l.lenderId))out.push({l,r,why:'سند استرداد بانتظار تأكيد الاستلام'})});
   S.transfers.forEach(t=>{if(t.status==='pending'&&canAct(t.toId))out.push({t,why:'تسليم بانتظار اعتمادك'})});
   cuTodo().forEach(x=>out.push({cp:x}));
+  cuClaimTodo().forEach(i=>out.push({cq:i}));
   return out}
 
 /* ========= render ========= */
@@ -614,7 +615,7 @@ function render(){const root=$('#root');
 }
 function sideHTML(){const t=S.loaded?todo().length:0;const I=k=>NAV.match(new RegExp('data-id="'+k+'"><svg[^]*?</svg>'))[0].replace(/^data-id="\w+">/,'');
   return `<div class="brand"><div class="logo">${IC.logo.replace(/34px/g,'24px')}</div><div><h1 style="font-size:22px">سلفتي</h1><p>السلف والتسليم والحسابات</p></div></div>
-  <div class="snav">${[['home','الرئيسية'],['loans','السلف'],['reps','الحركات'],...(S.cu.pairs.length?[['cust','باقي العهدة']]:[]),['people','الحسابات']].map(([k,n])=>`<button data-act="tab" data-id="${k}">${I(k)}${n}${k==='home'&&t?`<span class="cnt">${t}</span>`:''}${k==='cust'&&cuTodo().length?`<span class="cnt">${cuTodo().length}</span>`:''}</button>`).join('')}</div>
+  <div class="snav">${[['home','الرئيسية'],['loans','السلف'],['reps','الحركات'],...(S.cu.pairs.length?[['cust','باقي العهدة']]:[]),['people','الحسابات']].map(([k,n])=>`<button data-act="tab" data-id="${k}">${I(k)}${n}${k==='home'&&t?`<span class="cnt">${t}</span>`:''}${k==='cust'&&cuTodo().length+cuClaimTodo().length?`<span class="cnt">${cuTodo().length+cuClaimTodo().length}</span>`:''}</button>`).join('')}</div>
   <button class="btn newbtn" data-act="fab">${IC.plus} عملية جديدة</button>
   ${S.me?`<button class="me" data-act="account" style="margin-top:auto">${avatar(S.me.name,'sm')}<div><b>${esc(S.me.name)}</b><small>${isAdmin()?'مدير':'موظف'} · حسابي</small></div></button>`:''}`}
 function updRefresh(){const b=$('#refBtn');if(!b)return;b.querySelector('svg').classList.toggle('spin',S.loading);$('#refTxt').textContent=S.loading?'تحديث…':(S.lastSync?ago(S.lastSync):'تحديث')}
@@ -670,8 +671,8 @@ function vHome(){
   if(isAdmin()&&S.people.filter(p=>p.has_login).length<2)h+=`<div class="lcard" style="margin-top:16px;background:linear-gradient(135deg,#EFEAFF,#FFEFF7)" data-act="newPerson"><div class="lc-top"><div class="av" style="background:linear-gradient(135deg,#6C5CE7,#EC4899)">${IC.user}</div><div class="lc-who"><b>أضف الموظفين</b><span>أعطِ كل موظف اسم مستخدم ورمزاً ليدخل ويعتمد سلفه بنفسه</span></div></div></div>`;
   if(!S.loans.length){h+=`<div style="margin-top:18px">${emptyBox('ابدأ بأول سلفة','سجّل سلفة أعطيتها لأحد، أو قدّم طلب سلفة.','<button class="btn pri" data-act="newRequest">'+IC.plus+' طلب سلفة</button>')}</div>`;return h}
   h+='<div class="cols"><div>';
-  const tf=t.filter(x=>x.cp?gfCu(cuItem(x.cp.itemId)||{}):x.t?gfTr(x.t):x.r?gfRep(x.r):gfLoan(x.l));
-  if(tf.length){h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div>`+tf.slice(0,gfOn()?50:6).map(x=>x.cp?cuPayCard(x.cp,true):x.t?trCard(x.t,true):x.r?repCard(x.r,true):loanCard(x.l,`<div class="hint" style="margin:10px 0 0;color:#B76E00;font-weight:700">● ${x.why}</div>`)).join('')}
+  const tf=t.filter(x=>x.cq?gfCu(x.cq):x.cp?gfCu(cuItem(x.cp.itemId)||{}):x.t?gfTr(x.t):x.r?gfRep(x.r):gfLoan(x.l));
+  if(tf.length){h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div>`+tf.slice(0,gfOn()?50:6).map(x=>x.cq?cuItemCard(x.cq):x.cp?cuPayCard(x.cp,true):x.t?trCard(x.t,true):x.r?repCard(x.r,true):loanCard(x.l,`<div class="hint" style="margin:10px 0 0;color:#B76E00;font-weight:700">● ${x.why}</div>`)).join('')}
   else h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div><div class="panel" style="padding:18px;color:var(--mut);text-align:center">لا يوجد شي ينتظر إجراءك ✨</div>`;
   h+='</div><div>';
   const ev=[];S.loans.filter(l=>gfP(l.borrowerId,l.lenderId)&&gfQ(pname(l.borrowerId),pname(l.lenderId),l.code,l.notes)).forEach(l=>(l.log||[]).forEach(e=>{if(gfD(e.at))ev.push({e,l})}));ev.sort((a,b)=>(b.e.at||0)-(a.e.at||0));
@@ -981,7 +982,7 @@ function stmtSheet(pid,cp){const p=person(pid);if(!p)return head('كشف حسا�
    ${pend.length?`<div class="sec"><h2>بانتظار الاعتماد <small style="font-weight:500;color:var(--mut);font-size:12px">(ما تدخل في الرصيد)</small></h2></div><div class="panel" style="padding:4px 14px">${pend.map(x=>`<div class="cp-row" data-act="openMv" data-id="${x.k}:${x.id}"><div class="t"><b style="font-size:13.5px">${esc(x.desc)}</b><small>${fdate(x.date)} · ${x.cr?'إلى':'من'} ${esc(pname(x.other))}</small></div><span style="color:#B76E00;font-weight:800">${money(x.amount)}</span></div>`).join('')}</div>`:''}
    <div class="hint" style="margin-top:12px">الرصيد يُحسب من السلف والسداد فقط: «له» = سلفة صرفها أو سداد دفعه، «عليه» = سلفة استلمها أو سداد استلمه. التسليم والاستلام تحويلات للتوثيق وما تُحسب ديناً.</div>
    <div class="foot-acts"><button class="btn ghost" data-act="copyStmt" data-id="${pid}" data-cp="${cp||''}">${IC.copy} نسخ الكشف</button><button class="btn ghost" data-act="print">🖨️ طباعة</button></div></div>`}
-const CUST={open:{t:'مستحق',c:'amber'},settled:{t:'مسدد بالكامل',c:'green'},cancelled:{t:'ملغي',c:'gray'}};
+const CUST={pending:{t:'بانتظار الاعتماد',c:'violet'},open:{t:'مستحق',c:'amber'},settled:{t:'مسدد بالكامل',c:'green'},cancelled:{t:'ملغي',c:'gray'},rejected:{t:'مرفوض',c:'rose'}};
 const CPST={pending:{t:'بانتظار اعتماد الاستلام',c:'amber'},confirmed:{t:'تم الاستلام',c:'green'},rejected:{t:'مرفوض',c:'rose'},cancelled:{t:'ملغي',c:'gray'}};
 const cuItem=id=>S.cu.items.find(i=>i.id===id);
 const cuPay=id=>S.cu.pays.find(x=>x.id===id);
@@ -992,13 +993,16 @@ const cuPaid=it=>cuPaysOf(it).filter(x=>x.status==='confirmed').reduce((a,x)=>a+
 const cuPend=it=>cuPaysOf(it).filter(x=>x.status==='pending').reduce((a,x)=>a+x.amount,0);
 const cuRem=it=>Math.max(0,Math.round((it.amount-cuPaid(it))*100)/100);
 function cuTodo(){return S.cu.pays.filter(x=>{const it=cuItem(x.itemId);const pr=it&&cuPairOf(it);return x.status==='pending'&&pr&&pr.holderId===S.me?.id})}
+function cuClaimTodo(){return S.cu.items.filter(i=>{const pr=cuPairOf(i);return i.status==='pending'&&pr&&pr.ownerId===S.me?.id})}
 function cuItemCard(it){const pr=cuPairOf(it);const pct=it.amount?Math.min(100,cuPaid(it)/it.amount*100):0;const own=cuOwner(pr);const pend=cuPend(it);
   return `<div class="lcard" data-act="openCu" data-id="${it.id}">
-   <div class="lc-top"><div class="av" style="background:linear-gradient(135deg,#F59E0B,#F97316)">💼</div><div class="lc-who"><b>باقي عهدة لـ ${esc(pname(pr.holderId))}</b><span>${fdate(it.date)} · ${esc(it.code)}</span></div><div class="lc-amt">${money(cuRem(it))}<small>ر.س</small></div></div>
+   <div class="lc-top"><div class="av" style="background:linear-gradient(135deg,${it.createdBy===pr.holderId?'#8B5CF6,#EC4899':'#F59E0B,#F97316'})">💼</div><div class="lc-who"><b>${it.createdBy===pr.holderId?'نقص في دفعة · سجّله '+esc(pname(pr.holderId)):'باقي عهدة لـ '+esc(pname(pr.holderId))}</b><span>${fdate(it.date)} · ${esc(it.code)}</span></div><div class="lc-amt">${money(['pending','rejected','cancelled'].includes(it.status)?it.amount:cuRem(it))}<small>ر.س</small></div></div>
    <div class="tr-desc">📝 ${esc(it.description)}</div>
    <div class="lc-mid">${chip(it.status,CUST)}${pend?`<span style="font-size:12px;color:#B76E00;font-weight:700">⏳ ${money(pend)} بانتظار الاعتماد</span>`:''}</div>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="lc-foot"><span>أصل الباقي ${money(it.amount)}</span><span>المستلم ${money(cuPaid(it))}</span></div>
-   ${own&&it.status==='open'&&cuRem(it)-pend>0.001?`<div class="inline-acts"><button class="btn pri" data-act="cuExec" data-id="${it.id}">💸 تنفيذ</button></div>`:''}</div>`}
+   ${it.status==='pending'?(own?`<div class="inline-acts"><button class="btn green" data-act="cuApprove" data-id="${it.id}">${IC.check} اعتماد</button><button class="btn rose" data-act="cuRejectItem" data-id="${it.id}">رفض</button></div>`:it.createdBy===S.me.id?`<div class="inline-acts"><button class="btn ghost" data-act="cuCancelItem" data-id="${it.id}">إلغاء الطلب</button></div>`:''):''}
+   ${it.status==='rejected'&&it.rejectNote?`<div class="hint" style="margin:8px 0 0;color:#C81E45">سبب الرفض: ${esc(it.rejectNote)}</div>`:''}
+   ${own&&it.status==='open'&&cuRem(it)-pend>0.001?`<div class="inline-acts"><button class="btn pri" data-act="cuExec" data-id="${it.id}">💸 تنفيذ / صرف</button></div>`:''}</div>`}
 function cuPayCard(x,withActs){const it=cuItem(x.itemId);if(!it)return '';const pr=cuPairOf(it);const holder=pr.holderId===S.me.id,own=cuOwner(pr);
   const acts=withActs&&x.status==='pending'?(holder?`<div class="inline-acts"><button class="btn green" data-act="cuConfirm" data-id="${x.id}">${IC.check} اعتماد الاستلام</button><button class="btn rose" data-act="cuReject" data-id="${x.id}">رفض</button></div>`:own?`<div class="inline-acts"><button class="btn ghost" data-act="cuCancelPay" data-id="${x.id}">إلغاء التنفيذ</button></div>`:''):'';
   return `<div class="lcard" data-act="openCu" data-id="${it.id}">
@@ -1008,13 +1012,15 @@ function cuPayCard(x,withActs){const it=cuItem(x.itemId);if(!it)return '';const 
 function vCust(){return S.cu.pairs.map(pr=>{const own=cuOwner(pr);const items=S.cu.items.filter(i=>i.pairId===pr.id);
   const open=items.filter(i=>i.status==='open');const rem=open.reduce((a,i)=>a+cuRem(i),0);const pend=open.reduce((a,i)=>a+cuPend(i),0);
   const pendPays=S.cu.pays.filter(x=>x.status==='pending'&&items.some(i=>i.id===x.itemId));
-  const F=[['open','المستحقة'],['settled','المسددة'],['all','الكل']];const list=items.filter(gfCu).filter(i=>S.cf==='all'?true:i.status===S.cf).sort(byNew);
+  const claims=items.filter(i=>i.status==='pending');const claimSum=claims.reduce((a,i)=>a+i.amount,0);
+  const F=[['open','المستحقة'],['pending','بانتظار الاعتماد'],['settled','المسددة'],['all','الكل']];const list=items.filter(gfCu).filter(i=>S.cf==='all'?true:i.status===S.cf).sort(byNew);
   return `<div class="hero"><div class="hero-main"><div class="hero-l">${own?`الباقي لـ ${esc(pname(pr.holderId))} من العهدة`:`الباقي لك عند ${esc(pname(pr.ownerId))} من العهدة`}</div>
-    <div class="hero-n">${money(rem)}<small>ر.س</small></div><div class="hero-s">${open.length} بند مستحق${pend?` · ${money(pend)} بانتظار اعتماد الاستلام`:''} · خاص بين ${esc(pname(pr.ownerId))} و${esc(pname(pr.holderId))} 🔒</div></div>
-    ${own?`<button class="btn pri" style="margin-top:14px" data-act="newCu" data-id="${pr.id}">${IC.plus} تسجيل باقي عهدة</button>`:''}</div>
+    <div class="hero-n">${money(rem)}<small>ر.س</small></div><div class="hero-s">${open.length} بند مستحق${pend?` · ${money(pend)} بانتظار اعتماد الاستلام`:''}${claims.length?` · ${claims.length} طلب نقص (${money(claimSum)}) بانتظار اعتماد ${esc(pname(pr.ownerId))}`:''} · خاص بين ${esc(pname(pr.ownerId))} و${esc(pname(pr.holderId))} 🔒</div></div>
+    ${own?`<button class="btn pri" style="margin-top:14px" data-act="newCu" data-id="${pr.id}">${IC.plus} تسجيل باقي عهدة</button>`:`<button class="btn pri" style="margin-top:14px" data-act="newCu" data-id="${pr.id}">${IC.plus} تسجيل نقص في دفعة</button>`}</div>
+   ${claims.length?`<div class="sec"><h2>${own?'طلبات نقص بانتظار اعتمادك':'طلباتك بانتظار اعتماد '+esc(pname(pr.ownerId))}</h2></div><div class="grid2">${claims.filter(gfCu).map(cuItemCard).join('')}</div>`:''}
    ${pendPays.length?`<div class="sec"><h2>${pr.holderId===S.me.id?'بانتظار اعتمادك للاستلام':'بانتظار اعتماد '+esc(pname(pr.holderId))}</h2></div><div class="grid2">${pendPays.map(x=>cuPayCard(x,true)).join('')}</div>`:''}
    <div class="filters" style="margin-top:8px">${F.map(([k,t])=>`<button class="fbtn ${S.cf===k?'on':''}" data-act="cf" data-id="${k}">${t}</button>`).join('')}</div>
-   <div class="grid2">${list.length?list.map(cuItemCard).join(''):emptyBox('لا توجد بنود',own?'إذا نقص في العهدة المسلّمة، سجّل كم باقي له مع البيان.':'ما فيه باقي عهدة مسجّل لك.')}</div>`}).join('<div style="height:24px"></div>')}
+   <div class="grid2">${list.length?list.map(cuItemCard).join(''):emptyBox('لا توجد بنود',own?'إذا نقص في العهدة المسلّمة، سجّل كم باقي له مع البيان.':'إذا وصلتك دفعة ناقصة، سجّل كم الباقي عليها مع البيان، و'+esc(pname(pr.ownerId))+' يعتمدها ويصرف لك.')}</div>`}).join('<div style="height:24px"></div>')}
 function cuForm(kind,id){const isPay=kind==='pay',isEdit=kind==='edit';const it=id&&cuItem(id);const pr=isPay||isEdit?cuPairOf(it):S.cu.pairs.find(p=>p.id===id);
   if(isPay){const max=Math.round((cuRem(it)-cuPend(it))*100)/100;
     return head('تنفيذ من باقي العهدة')+`<form class="sh-body" data-form="cuPay" data-id="${it.id}" autocomplete="off">
@@ -1027,12 +1033,13 @@ function cuForm(kind,id){const isPay=kind==='pay',isEdit=kind==='edit';const it=
      <div class="fld"><label>ملاحظة <small>(اختياري)</small></label><textarea class="inp" name="note" placeholder="مثال: دفعة أولى"></textarea></div>
      <div class="hint">ما يُخصم المبلغ من الباقي إلا بعد ما يعتمد ${esc(pname(pr.holderId))} الاستلام.</div>
      <button class="btn pri block" type="submit">💸 تنفيذ وإرسال للاعتماد</button></form>`}
-  return head(isEdit?'تعديل باقي العهدة':'تسجيل باقي عهدة')+`<form class="sh-body" data-form="cuAdd" data-id="${isEdit?it.id:pr.id}" data-edit="${isEdit?1:''}" autocomplete="off">
-   <div class="flow">💼 باقي لـ <b>${esc(pname(pr.holderId))}</b> من العهدة المسلّمة · 🔒 خاص بينكم</div>
-   <div class="fld"><label>كم باقي له (ر.س)</label><input class="inp amt-inp" name="amount" type="number" inputmode="decimal" min="0.01" step="any" required value="${isEdit?it.amount:''}" placeholder="0"></div>
+  return head(isEdit?'تعديل باقي العهدة':cuOwner(pr)?'تسجيل باقي عهدة':'تسجيل نقص في دفعة')+`<form class="sh-body" data-form="cuAdd" data-id="${isEdit?it.id:pr.id}" data-edit="${isEdit?1:''}" autocomplete="off">
+   ${!cuOwner(pr)&&!isEdit?`<div class="flow"><span>📝 ${esc(pname(pr.holderId))} يسجّل النقص</span>${IC.arrow}<span>✅ ${esc(pname(pr.ownerId))} يعتمد</span>${IC.arrow}<span>💸 الصرف</span></div>`:`<div class="flow">💼 باقي لـ <b>${esc(pname(pr.holderId))}</b> من العهدة المسلّمة · 🔒 خاص بينكم</div>`}
+   <div class="fld"><label>${!cuOwner(pr)&&!isEdit?'كم الباقي على الدفعة (الناقص) ر.س':'كم باقي له (ر.س)'}</label><input class="inp amt-inp" name="amount" type="number" inputmode="decimal" min="0.01" step="any" required value="${isEdit?it.amount:''}" placeholder="0"></div>
    <div class="fld"><label>التاريخ</label>${dateField('date',isEdit?it.date:today())}</div>
-   <div class="fld"><label>البيان <small>(إلزامي)</small></label><textarea class="inp" name="description" required placeholder="مثال: نقص في عهدة مشتريات شهر ديسمبر بعد تسليم الفواتير">${isEdit?esc(it.description):''}</textarea></div>
-   <button class="btn pri block" type="submit">${isEdit?'حفظ التعديل':'تسجيل'}</button></form>`}
+   <div class="fld"><label>البيان <small>(إلزامي)</small></label><textarea class="inp" name="description" required placeholder="${!cuOwner(pr)&&!isEdit?'مثال: دفعة 5000 بتاريخ 15 ديسمبر استلمت منها 4500 والباقي 500':'مثال: نقص في عهدة مشتريات شهر ديسمبر بعد تسليم الفواتير'}">${isEdit?esc(it.description):''}</textarea></div>
+   ${!cuOwner(pr)&&!isEdit?`<div class="hint">يُرسل الطلب إلى ${esc(pname(pr.ownerId))} للاعتماد، وبعدها يصرف لك المبلغ.</div>`:''}
+   <button class="btn pri block" type="submit">${isEdit?'حفظ التعديل':!cuOwner(pr)?'إرسال للاعتماد':'تسجيل'}</button></form>`}
 function cuSheet(id){const it=cuItem(id);if(!it)return head('باقي العهدة')+'<div class="sh-body">'+emptyBox('البند غير موجود','')+'</div>';
   const pr=cuPairOf(it);const own=cuOwner(pr);const pays=cuPaysOf(it).sort(byNew);const pend=cuPend(it);const paid=cuPaid(it);
   const x=CUST[it.status];const pct=it.amount?Math.min(100,paid/it.amount*100):0;
@@ -1045,7 +1052,10 @@ function cuSheet(id){const it=cuItem(id);if(!it)return head('باقي العهد
     <div class="party" style="justify-content:flex-end">${avatar(pname(pr.holderId),'sm')}<div><small>الباقي له</small><b>${esc(pname(pr.holderId))}</b></div></div></div>
    <div class="info"><div><small>التاريخ</small><b>${fdate(it.date)}</b></div><div><small>سُجّل</small><b>${fdate(it.createdAt)}</b></div></div>
    <div class="notes">📝 ${esc(it.description)}</div>
-   ${own&&it.status==='open'?`<div class="acts">${cuRem(it)-pend>0.001?`<button class="btn pri" data-act="cuExec" data-id="${it.id}">💸 تنفيذ</button>`:''}<button class="btn ghost" data-act="cuEdit" data-id="${it.id}">✏️ تعديل</button>${!paid&&!pend?`<button class="btn rose" data-act="cuCancelItem" data-id="${it.id}">إلغاء البند</button>`:''}</div>`:''}
+   ${it.createdBy===pr.holderId?`<div class="hint" style="margin-top:8px">سجّله ${esc(pname(pr.holderId))} كنقص في دفعة${it.approvedAt?` · اعتمده ${esc(pname(pr.ownerId))} ${fdate(it.approvedAt)}`:''}</div>`:''}
+   ${it.status==='rejected'&&it.rejectNote?`<div class="notes" style="background:#FFE7EB;color:#A3123A">سبب الرفض: ${esc(it.rejectNote)}</div>`:''}
+   ${it.status==='pending'?(own?`<div class="acts"><button class="btn green" data-act="cuApprove" data-id="${it.id}">${IC.check} اعتماد</button><button class="btn rose" data-act="cuRejectItem" data-id="${it.id}">رفض</button></div>`:`<div class="wait">⏳ بانتظار اعتماد ${esc(pname(pr.ownerId))}</div>${it.createdBy===S.me.id?`<div class="acts"><button class="btn ghost" data-act="cuCancelItem" data-id="${it.id}">إلغاء الطلب</button></div>`:''}`):''}
+   ${own&&it.status==='open'?`<div class="acts">${cuRem(it)-pend>0.001?`<button class="btn pri" data-act="cuExec" data-id="${it.id}">💸 تنفيذ / صرف</button>`:''}<button class="btn ghost" data-act="cuEdit" data-id="${it.id}">✏️ تعديل</button>${!paid&&!pend?`<button class="btn rose" data-act="cuCancelItem" data-id="${it.id}">إلغاء البند</button>`:''}</div>`:''}
    <div class="sec"><h2>عمليات التنفيذ (${pays.length})</h2></div>
    ${pays.length?pays.map(p=>`<div class="rrow"><div class="top2"><div><b>${money(p.amount)} ر.س</b> <small>· ${esc(p.method||'')} · ${fdate(p.date)} · ${esc(p.code)}</small></div>${chip(p.status,CPST)}</div>
      ${p.note?`<div style="font-size:13px;margin-top:6px">📝 ${esc(p.note)}</div>`:''}${p.rejectNote?`<div style="font-size:13px;margin-top:6px;color:#C81E45">سبب الرفض: ${esc(p.rejectNote)}</div>`:''}
@@ -1150,8 +1160,8 @@ async function submitTr(f){const fd=new FormData(f);const fr=String(fd.get('from
 async function submitCuAdd(f){const fd=new FormData(f);const amt=+fd.get('amount'),d=String(fd.get('description')||'').trim();
   if(!(amt>0))return toast(ERR.BAD_AMOUNT,'err');if(!d)return toast(ERR.DESC_REQUIRED,'err');
   const ok=f.dataset.edit?await act('slf_custody_item_op',{p_item:f.dataset.id,p_op:'edit',p_amount:amt,p_date:fd.get('date')||null,p_description:d},'تم حفظ التعديل')
-    :await act('slf_custody_add',{p_pair:f.dataset.id,p_amount:amt,p_date:fd.get('date')||null,p_description:d},'سُجّل باقي العهدة');
-  if(ok){if(f.dataset.edit)openSheet({type:'cuv',id:f.dataset.id});else{closeSheet();S.tab='cust';S.cf='open';render()}}}
+    :await act('slf_custody_add',{p_pair:f.dataset.id,p_amount:amt,p_date:fd.get('date')||null,p_description:d},cuOwner(S.cu.pairs.find(x=>x.id===f.dataset.id))?'سُجّل باقي العهدة':'أُرسل الطلب للاعتماد');
+  if(ok){if(f.dataset.edit)openSheet({type:'cuv',id:f.dataset.id});else{closeSheet();S.tab='cust';S.cf=cuOwner(S.cu.pairs.find(x=>x.id===f.dataset.id))?'open':'pending';render()}}}
 async function submitCuPay(f){const fd=new FormData(f);const it=cuItem(f.dataset.id);const amt=+fd.get('amount');if(!it)return;
   if(!(amt>0))return toast(ERR.BAD_AMOUNT,'err');if(amt>cuRem(it)-cuPend(it)+0.001)return toast(ERR.EXCEEDS,'err');
   const pr=cuPairOf(it);
@@ -1205,6 +1215,11 @@ const H={
     await act('slf_custody_pay_op',{p_pay:id,p_op:'confirm',p_note:''},cuRem(it)-x.amount<=0.001?'تم الاستلام وسُدد البند بالكامل 🎉':'تم اعتماد الاستلام ✅')}),
   cuReject:id=>once('c'+id,async()=>{const n=await ask({title:'رفض الاستلام',msg:'اكتب السبب (اختياري)',ok:'رفض',danger:true,input:true});if(!n)return;await act('slf_custody_pay_op',{p_pay:id,p_op:'reject',p_note:n===true?'':n},'تم الرفض')}),
   cuCancelPay:id=>once('c'+id,async()=>{if(!await ask({title:'إلغاء التنفيذ',msg:'تبي تلغي هذا التنفيذ؟',ok:'إلغاء التنفيذ',danger:true}))return;await act('slf_custody_pay_op',{p_pay:id,p_op:'cancel',p_note:''},'تم الإلغاء')}),
+  cuApprove:id=>once('c'+id,async()=>{const it=cuItem(id);if(!it)return;const pr=cuPairOf(it);
+    if(!await ask({title:'اعتماد النقص',msg:`اعتماد إن الباقي لـ ${pname(pr.holderId)} ${money(it.amount)} ر.س.\nالبيان: ${it.description}`,ok:'اعتماد'}))return;
+    if(await act('slf_custody_item_op',{p_item:id,p_op:'approve'},'تم الاعتماد، تقدر الحين تنفّذ الصرف'))openSheet({type:'cuv',id})}),
+  cuRejectItem:id=>once('c'+id,async()=>{const n=await ask({title:'رفض الطلب',msg:'اكتب السبب (اختياري)',ok:'رفض',danger:true,input:true});if(!n)return;
+    await act('slf_custody_item_op',{p_item:id,p_op:'reject',p_description:n===true?'':n},'تم رفض الطلب')}),
   cuCancelItem:id=>once('c'+id,async()=>{if(!await ask({title:'إلغاء البند',msg:'تبي تلغي هذا البند من باقي العهدة؟',ok:'إلغاء البند',danger:true}))return;if(await act('slf_custody_item_op',{p_item:id,p_op:'cancel'},'تم الإلغاء'))closeSheet()}),
   copyCu:id=>{const it=cuItem(id),pr=cuPairOf(it);H.copyText(`باقي عهدة\nرقم: ${it.code}\nالتاريخ: ${fdate(it.date)}\nالمسؤول: ${pname(pr.ownerId)}\nالباقي له: ${pname(pr.holderId)}\nالمبلغ الأصلي: ${money(it.amount)} ر.س\nالمستلم: ${money(cuPaid(it))} ر.س\nالباقي: ${money(cuRem(it))} ر.س\nالبيان: ${it.description}\n\n`+cuPaysOf(it).map(p=>`${fdate(p.date)} | ${money(p.amount)} | ${CPST[p.status].t}`).join('\n'))},
   openTr:id=>openSheet({type:'trv',id}),

@@ -334,6 +334,16 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:url("data:im
   .no-print,.xbtn,.foot-acts,.inline-acts,.acts{display:none!important}
   .stmt,.rcpt,.st-head,.sumg div{box-shadow:none!important;border:1px solid #ddd}
 }
+.gfi{position:relative;z-index:3;display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#fff;border-radius:18px;padding:10px;margin-bottom:12px;box-shadow:var(--sh)}
+.gfi.on{box-shadow:0 0 0 2px #CFC6FF,var(--sh)}
+.gfi-s{grid-column:1/-1;display:flex;align-items:center;gap:8px;background:#F6F5FC;border-radius:12px;padding:0 12px}
+.gfi-s input{border:0;outline:0;background:none;flex:1;padding:11px 0;min-width:0}
+.gfi select.inp{padding:10px 12px;padding-left:32px;font-size:14px;font-weight:700;border-radius:12px;background-color:#F6F5FC;border-color:transparent}
+.gfi select.inp.act{background-color:#EFEAFF;color:var(--pri-d)}
+.gfi-d{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gfi-d .dpbtn{min-height:44px;padding:9px 12px;font-size:14px;border-radius:12px}
+.gfi .gfclr{grid-column:1/-1;margin:0}
+@media (min-width:1000px){.gfi{grid-template-columns:2fr 1fr 1fr auto;align-items:center}.gfi-s{grid-column:auto}.gfi-d{grid-column:1/-1;max-width:520px}.gfi .gfclr{grid-column:auto;padding:10px 14px}}
 .gfbar{position:relative;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#fff;border:1.5px solid #DCD6FF;border-radius:16px;padding:10px 12px;margin-bottom:12px;box-shadow:var(--sh)}
 .gfbar .lbl{font-weight:800;font-size:13px;color:var(--pri-d)}
 .gfchip{display:inline-flex;align-items:center;gap:6px;background:#EFEAFF;color:var(--pri-d);border:0;border-radius:999px;padding:6px 10px;font-weight:700;font-size:12.5px}
@@ -533,6 +543,22 @@ function gfBar(){if(!gfOn())return '';const c=[];
   if(S.gf.from||S.gf.to)c.push(`<button class="gfchip" data-act="gfDrop" data-id="date">📅 ${S.gf.from?fdate(S.gf.from):'البداية'} ← ${S.gf.to?fdate(S.gf.to):'اليوم'} <b>×</b></button>`);
   if((S.gf.q||'').trim())c.push(`<button class="gfchip" data-act="gfDrop" data-id="q">🔎 «${esc(S.gf.q.trim())}» <b>×</b></button>`);
   return `<div class="gfbar"><span class="lbl">الفلتر:</span>${c.join('')}<button class="gfchip" data-act="gfOpen" style="background:#F1F0F8;color:var(--ink)">تعديل</button><button class="gfclr" data-act="gfClear">مسح الفلتر</button></div>`}
+const GFP=[['all','📅 كل الفترات'],['today','اليوم'],['week','هذا الأسبوع'],['month','هذا الشهر'],['lmonth','الشهر الماضي'],['year','هذه السنة'],['custom','فترة مخصصة…']];
+function gfRangeOf(k){const d=new Date();const y=d.getFullYear(),m=d.getMonth();
+  if(k==='today')return [today(),today()];
+  if(k==='week'){const s0=new Date(y,m,d.getDate()-d.getDay());return [isoOf(s0.getFullYear(),s0.getMonth(),s0.getDate()),today()]}
+  if(k==='month')return [isoOf(y,m,1),today()];
+  if(k==='lmonth'){const s0=new Date(y,m-1,1),e0=new Date(y,m,0);return [isoOf(s0.getFullYear(),s0.getMonth(),1),isoOf(e0.getFullYear(),e0.getMonth(),e0.getDate())]}
+  if(k==='year')return [isoOf(y,0,1),today()];
+  return ['','']}
+function gfPresetNow(){if(!S.gf.from&&!S.gf.to)return S.gfCustom?'custom':'all';for(const [k] of GFP){if(k==='all'||k==='custom')continue;const [a,b]=gfRangeOf(k);if(a===S.gf.from&&b===S.gf.to)return k}return 'custom'}
+function gfInline(){if(!S.loaded)return '';const ppl=[...S.people].sort((a,b)=>a.name.localeCompare(b.name,'ar'));const pk=gfPresetNow();
+  return `<form class="gfi ${gfOn()?'on':''}" data-form="gfi" autocomplete="off" onsubmit="return false">
+   <div class="gfi-s">${IC.search}<input id="gfq" name="q" value="${esc(S.gf.q||'')}" placeholder="بحث في ${esc(TITLES[S.tab]||'البرنامج')}: اسم، رقم، بيان…"></div>
+   <select class="inp ${S.gf.pid?'act':''}" id="gfpid"><option value="">👤 كل الأطراف</option>${ppl.map(p=>`<option value="${p.id}" ${S.gf.pid===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+   <select class="inp ${pk!=='all'?'act':''}" id="gfper">${GFP.map(([k,t])=>`<option value="${k}" ${pk===k?'selected':''}>${t}</option>`).join('')}</select>
+   ${pk==='custom'?`<div class="gfi-d">${dateField('from',S.gf.from,{optional:true})}${dateField('to',S.gf.to,{optional:true})}</div>`:''}
+   ${gfOn()?'<button type="button" class="gfclr" data-act="gfClear">مسح الفلتر ×</button>':''}</form>`}
 function gfSave(){lsSet('slf_gf',JSON.stringify(S.gf));render();if(S.sheet&&S.sheet.type==='stmt')renderSheet()}
 function movements(){const mv=[];
   S.loans.forEach(l=>{if(['active','closed'].includes(l.status))mv.push({k:'loan',id:l.id,from:l.lenderId,to:l.borrowerId,amount:+l.amount,date:localDay(l.disbursedAt)||l.date,ts:l.createdAt,desc:`صرف سلفة ${l.code}${l.notes?' – '+l.notes:''}`})});
@@ -570,7 +596,7 @@ const TITLES={cust:'باقي العهدة',home:'نظرة عامة',loans:'ال�
 function render(){const root=$('#root');
   if(S.view==='boot'){root.innerHTML=`<div class="auth"><div class="auth-card" style="text-align:center"><div class="auth-logo">${IC.logo}</div><h2>سلفتي</h2><div class="sub">جاري التحميل…</div></div></div>`;return}
   if(S.view==='login'||S.view==='setup'){if(!root.querySelector('.auth form'))root.innerHTML=authView();else if(root.querySelector('.auth form').dataset.form!==S.view)root.innerHTML=authView();return}
-  if(!root.querySelector('.wrap')){root.innerHTML=`<div class="wrap"><header class="top"><div class="hdr-row"><div class="brand"><div class="logo">${IC.logo.replace('34px','26px').replace('34px','26px')}</div><div><h1>سلفتي</h1><p>سجل السلف والطلبات والاستردادات</p></div></div><div id="hdrUser"></div></div><div class="hdr-row" style="margin-top:16px"><div class="page-title" id="pageTitle" style="margin:0"></div><div style="display:flex;gap:8px"><button class="refresh" data-act="gfOpen" id="gfBtn">🔍 <span>فلترة</span></button><button class="refresh" data-act="refresh" id="refBtn">${IC.ref}<span id="refTxt">تحديث</span></button></div></div></header><div class="banner" id="banner"></div><main id="view"></main></div>${NAV}<aside class="side" id="side"></aside>`}
+  if(!root.querySelector('.wrap')){root.innerHTML=`<div class="wrap"><header class="top"><div class="hdr-row"><div class="brand"><div class="logo">${IC.logo.replace('34px','26px').replace('34px','26px')}</div><div><h1>سلفتي</h1><p>سجل السلف والطلبات والاستردادات</p></div></div><div id="hdrUser"></div></div><div class="hdr-row" style="margin-top:16px"><div class="page-title" id="pageTitle" style="margin:0"></div><button class="refresh" data-act="refresh" id="refBtn">${IC.ref}<span id="refTxt">تحديث</span></button></div></header><div class="banner" id="banner"></div><main id="view"></main></div>${NAV}<aside class="side" id="side"></aside>`}
   $('#side').innerHTML=sideHTML();
   $('#hdrUser').innerHTML=S.me?`<button class="uchip" data-act="account">${esc(S.me.name)}${isAdmin()?' · مدير':''}</button>`:'';
   $('#pageTitle').textContent=TITLES[S.tab];
@@ -578,8 +604,8 @@ function render(){const root=$('#root');
   updRefresh();
   const qFocused=document.activeElement&&document.activeElement.id==='q';
   if(qFocused&&S.tab==='loans')$('#loanList').innerHTML=loansListHTML();
-  else $('#view').innerHTML=!S.loaded?'<div class="skel" style="height:150px"></div><div class="skel"></div><div class="skel"></div>':gfBar()+({home:vHome,loans:vLoans,reps:vReps,people:vPeople,cust:vCust})[S.tab]();
-  {const gb=$('#gfBtn');if(gb){gb.classList.toggle('on',gfOn());gb.innerHTML=gfOn()?`🔍 <span>فلترة</span> <span class="cnt">${gfN()}</span>`:'🔍 <span>فلترة</span>'}}
+  else $('#view').innerHTML=!S.loaded?'<div class="skel" style="height:150px"></div><div class="skel"></div><div class="skel"></div>':gfInline()+({home:vHome,loans:vLoans,reps:vReps,people:vPeople,cust:vCust})[S.tab]();
+
   document.querySelectorAll('.cust-tab').forEach(b=>b.style.display=S.cu.pairs.length?'':'none');
   if(S.tab==='cust'&&!S.cu.pairs.length)S.tab='home';
   document.querySelectorAll('.nav button[data-act=tab],.snav button[data-act=tab]').forEach(x=>x.classList.toggle('on',x.dataset.id===S.tab));
@@ -662,8 +688,7 @@ function loansListHTML(){const q=S.q.trim();
   return list.length?list.map(l=>loanCard(l)).join(''):emptyBox('لا توجد سلف هنا','جرّب فلتراً آخر أو أضف سلفة جديدة.')}
 function vLoans(){
   const F=[['all','الكل'],['pending','بانتظار'],['active','سارية'],['late','متأخرة'],['closed','مسددة'],['rejected','مرفوضة/ملغاة']];
-  return `<div class="search">${IC.search}<input id="q" placeholder="ابحث بالاسم أو رقم السلفة…" value="${esc(S.q)}"></div>
-  <div class="filters">${F.map(([k,t])=>`<button class="fbtn ${S.lf===k?'on':''}" data-act="lf" data-id="${k}">${t}<i>${S.loans.filter(gfLoan).filter(l=>loanFilterMatch(l,k)).length}</i></button>`).join('')}</div>
+  return `<div class="filters" style="padding-top:0">${F.map(([k,t])=>`<button class="fbtn ${S.lf===k?'on':''}" data-act="lf" data-id="${k}">${t}<i>${S.loans.filter(gfLoan).filter(l=>loanFilterMatch(l,k)).length}</i></button>`).join('')}</div>
   <div id="loanList">${loansListHTML()}</div>`}
 
 function repCard(r,withActs){const l=loan(r.loanId);if(!l)return '';
@@ -1163,7 +1188,7 @@ const H={
   editLoan:id=>openSheet({type:'editLoan',id}),
   newTr:()=>openSheet({type:'trForm'}),
   gfOpen:()=>openSheet({type:'gf'}),
-  gfClear:()=>{S.gf={pid:'',from:'',to:'',q:''};if(S.sheet&&S.sheet.type==='gf')closeSheet();gfSave()},
+  gfClear:()=>{S.gf={pid:'',from:'',to:'',q:''};S.gfCustom=false;if(S.sheet&&S.sheet.type==='gf')closeSheet();gfSave()},
   gfDrop:k=>{if(k==='date'){S.gf.from='';S.gf.to=''}else S.gf[k]='';gfSave()},
   gfPreset:(k,el)=>{const f=el.closest('form');const d=new Date();const y=d.getFullYear(),m=d.getMonth();let fr='',to='';
     if(k==='today'){fr=to=today()}else if(k==='week'){const s0=new Date(y,m,d.getDate()-d.getDay());fr=isoOf(s0.getFullYear(),s0.getMonth(),s0.getDate());to=today()}
@@ -1198,7 +1223,8 @@ const H={
     H.copyText(`كشف حساب: ${pname(pid)}${cp?' مع '+pname(cp):''}\nحتى ${fdate(today())}\n\n`+st.lines.map(l=>`${fdate(l.date)} | ${l.desc} | ${l.cr?'له '+money(l.cr):'عليه '+money(l.db)} | الرصيد: ${strip(balTxt(l.bal))}`).join('\n')+`\n\nالإجمالي: له ${money(st.inn)} · عليه ${money(st.ow)} · الرصيد: ${strip(balTxt(st.net))}`+(trLinesFor(pid,cp).length?'\n\nالتسليم والاستلام (لا يؤثر على الرصيد):\n'+trLinesFor(pid,cp).map(l=>`${fdate(l.date)} | ${l.desc} | ${l.gave?'سلّم إلى '+pname(l.other)+' '+money(l.gave):'استلم من '+pname(l.other)+' '+money(l.got)}`).join('\n'):''))},
   dp:(name,el)=>openDP(name,el),
   dpNav:dir=>{const d=S.dp;d.m+=+dir;if(d.m<0){d.m=11;d.y--}if(d.m>11){d.m=0;d.y++}renderDP()},
-  dpPick:iso=>{const d=S.dp;if(!d)return;d.form.querySelector(`input[name="${d.name}"]`).value=iso||'';d.btn.innerHTML=iso?esc(fdate(iso)):'<span style="color:#A3A1BC;font-weight:500">اختر التاريخ</span>';closeDP()},
+  dpPick:iso=>{const d=S.dp;if(!d)return;if(d.form.dataset.form==='gfi'){S.gf[d.name]=iso||'';if(S.gf.from&&S.gf.to&&S.gf.from>S.gf.to)[S.gf.from,S.gf.to]=[S.gf.to,S.gf.from];S.gfCustom=true;closeDP();gfSave();return}
+    d.form.querySelector(`input[name="${d.name}"]`).value=iso||'';d.btn.innerHTML=iso?esc(fdate(iso)):'<span style="color:#A3A1BC;font-weight:500">اختر التاريخ</span>';closeDP()},
   dpClose:()=>closeDP(),
   delNote:id=>once('n'+id,async()=>{if(!await ask({title:'حذف الملاحظة',msg:'تبي تحذف هذي الملاحظة؟',ok:'حذف',danger:true}))return;await act('slf_delete_note',{p_note:id},'حُذفت الملاحظة')}),
   delPerson:id=>once('p'+id,async()=>{if(!await ask({title:'حذف الشخص',msg:`حذف ${pname(id)} نهائياً؟`,ok:'حذف',danger:true}))return;if(await act('slf_delete_person',{p_id:id},'تم الحذف'))closeSheet()}),
@@ -1218,8 +1244,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
   const run={loan:submitLoan,rep:submitRep,person:submitPerson,login:submitAuth,setup:submitAuth,pin:submitPin,editLoan:submitEditLoan,note:submitNote,tr:submitTr,cuAdd:submitCuAdd,cuPay:submitCuPay,gf:submitGf}[f.dataset.form];
   if(run){const b=f.querySelector('button[type=submit],button:not([type])');if(b)b.disabled=true;Promise.resolve(run(f)).finally(()=>{if(b)b.disabled=false})}});
-document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#loanList').innerHTML=loansListHTML()}});
-document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.dp&&S.dp){S.dp[e.target.dataset.dp]=+e.target.value;renderDP();return}if(e.target.id==='repLoan'){const l=loan(e.target.value);$('#repAmt').value=remaining(l);$('#repCheck').innerHTML=repCheckHTML(l)}});
+let gfT=0;
+document.addEventListener('input',e=>{if(e.target.id==='gfq'){S.gf.q=e.target.value;clearTimeout(gfT);gfT=setTimeout(()=>{lsSet('slf_gf',JSON.stringify(S.gf));render();const i=$('#gfq');if(i){i.focus();const n=i.value.length;try{i.setSelectionRange(n,n)}catch(_){}}},350);return}if(e.target.id==='q'){S.q=e.target.value;$('#loanList').innerHTML=loansListHTML()}});
+document.addEventListener('change',e=>{if(e.target.id==='gfpid'){S.gf.pid=e.target.value;gfSave();return}
+  if(e.target.id==='gfper'){const k=e.target.value;if(k==='custom'){S.gfCustom=true;render();return}S.gfCustom=false;[S.gf.from,S.gf.to]=gfRangeOf(k);gfSave();return}if(e.target.dataset&&e.target.dataset.dp&&S.dp){S.dp[e.target.dataset.dp]=+e.target.value;renderDP();return}if(e.target.id==='repLoan'){const l=loan(e.target.value);$('#repAmt').value=remaining(l);$('#repCheck').innerHTML=repCheckHTML(l)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(S.dp)closeDP();else if($('#dlg').classList.contains('open'))dlgClose(false);else closeSheet()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.view==='app')load(true)});
 setInterval(()=>{if(S.view==='app'&&!document.hidden)load(true)},20000);

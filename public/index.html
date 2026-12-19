@@ -434,6 +434,7 @@ const NAV=`<nav class="nav"><div class="nav-in">
   <button data-act="tab" data-id="loans"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/></svg>السلف</button>
   <button class="fab" data-act="fab" aria-label="عملية جديدة"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <button data-act="tab" data-id="reps"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>الحركات</button>
+  <button class="cust-tab" style="display:none" data-act="tab" data-id="cust"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5.5A2.5 2.5 0 0 1 10.5 3h3A2.5 2.5 0 0 1 16 5.5V7M3 13h18M11 13v2h2v-2"/></svg>باقي العهدة</button>
   <button data-act="tab" data-id="people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.5-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c1.9.6 3.1 2.5 3.5 5.5"/></svg>الحسابات</button>
 </div></nav>`;
 
@@ -453,7 +454,7 @@ const ERR={AUTH:'انتهت الجلسة، سجّل الدخول مرة ثاني
   BAD_USERNAME:'اسم المستخدم: حروف عربية أو إنجليزية أو أرقام بدون مسافات (حرفين على الأقل)',BAD_PIN:'الرمز السري من 4 إلى 8 أرقام',SAME_PERSON:'المستلف والمُسلِّف لا يكونان نفس الشخص',
   FORBIDDEN_REQUEST:'تقدر تطلب سلفة باسمك فقط',FORBIDDEN_GRANT:'تقدر تسجّل سلفة دفعتها أنت فقط',NOT_ALLOWED:'ما عندك صلاحية لهذا الإجراء',NOT_FOUND:'العنصر غير موجود',
   NOT_ACTIVE:'السلفة ليست سارية',EXCEEDS:'المبلغ أكبر من المتبقي على السلفة',NAME_TAKEN:'يوجد شخص بنفس الاسم',USERNAME_TAKEN:'اسم المستخدم مستخدم من قبل',
-  PIN_REQUIRED:'حدّد رمزاً سرياً لهذا المستخدم',SELF_ADMIN:'ما تقدر تشيل صلاحية المدير أو الدخول عن نفسك',HAS_LOANS:'ما يمكن حذف شخص له سلف مسجلة',
+  PIN_REQUIRED:'حدّد رمزاً سرياً لهذا المستخدم',SELF_ADMIN:'ما تقدر تشيل صلاحية المدير أو الدخول عن نفسك',HAS_LOANS:'ما يمكن حذف شخص له سلف مسجلة',HAS_PENDING:'فيه تنفيذ بانتظار اعتماد الاستلام، ألغه أو انتظر الاعتماد أولاً',
   BAD_OLD_PIN:'الرمز الحالي غير صحيح',ALREADY_SETUP:'تم إعداد التطبيق مسبقاً، سجّل الدخول',BAD_AMOUNT:'أدخل مبلغاً صحيحاً',NAME_REQUIRED:'اكتب الاسم',NAME_TOO_LONG:'الاسم طويل جداً',BELOW_PAID:'المبلغ أقل من المسدد فعلاً',NOTE_EMPTY:'اكتب الملاحظة',DESC_REQUIRED:'اكتب البيان',FORBIDDEN_TRANSFER:'لازم تكون أنت المسلِّم أو المستلم',NET:'تعذّر الاتصال، تأكد من الإنترنت'};
 const normUser=u=>String(u||'').trim().replace(/\s+/g,'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const normPin=p=>String(p||'').trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -470,11 +471,12 @@ async function rpc(fn,args={}){let r;
 const T=()=>S.token;
 
 /* ========= state ========= */
-const S={notes:[],transfers:[],mt:'tr',tf:'all',view:'boot',token:lsGet('slf_token'),me:null,people:[],loans:[],reps:[],loaded:false,loading:false,
+const S={cu:{pairs:[],items:[],pays:[]},cf:'open',notes:[],transfers:[],mt:'tr',tf:'all',view:'boot',token:lsGet('slf_token'),me:null,people:[],loans:[],reps:[],loaded:false,loading:false,
   tab:'home',lf:'all',rf:'all',q:'',sheet:null,lastSync:0};
 
 async function load(silent){if(!S.token||S.loading)return;S.loading=true;if(!silent)updRefresh();
-  try{const d=await rpc('slf_data',{p_token:T()});
+  try{const [d,cu]=await Promise.all([rpc('slf_data',{p_token:T()}),rpc('slf_custody_data',{p_token:T()}).catch(()=>null)]);
+    if(cu)S.cu={pairs:cu.pairs||[],items:(cu.items||[]).map(i=>({...i,amount:+i.amount,createdAt:Date.parse(i.createdAt)})),pays:(cu.pays||[]).map(x=>({...x,amount:+x.amount,createdAt:Date.parse(x.createdAt)}))};
     S.me=d.me;S.people=d.people||[];
     const logs={};(d.logs||[]).forEach(g=>{(logs[g.loanId]=logs[g.loanId]||[]).push({...g,at:Date.parse(g.at)})});
     S.loans=(d.loans||[]).map(l=>({...l,amount:+l.amount,createdAt:Date.parse(l.createdAt),log:logs[l.id]||[]}));
@@ -534,11 +536,12 @@ function todo(){const out=[];
   });
   S.reps.forEach(r=>{const l=loan(r.loanId);if(l&&r.status==='pending'&&canAct(l.lenderId))out.push({l,r,why:'سند استرداد بانتظار تأكيد الاستلام'})});
   S.transfers.forEach(t=>{if(t.status==='pending'&&canAct(t.toId))out.push({t,why:'تسليم بانتظار اعتمادك'})});
+  cuTodo().forEach(x=>out.push({cp:x}));
   return out}
 
 /* ========= render ========= */
 let rq=0;function scheduleRender(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;render()})}
-const TITLES={home:'نظرة عامة',loans:'السلف',reps:'التسليم والاستلام',people:'الحسابات وكشوف الحساب'};
+const TITLES={cust:'باقي العهدة',home:'نظرة عامة',loans:'السلف',reps:'التسليم والاستلام',people:'الحسابات وكشوف الحساب'};
 function render(){const root=$('#root');
   if(S.view==='boot'){root.innerHTML=`<div class="auth"><div class="auth-card" style="text-align:center"><div class="auth-logo">${IC.logo}</div><h2>سلفتي</h2><div class="sub">جاري التحميل…</div></div></div>`;return}
   if(S.view==='login'||S.view==='setup'){if(!root.querySelector('.auth form'))root.innerHTML=authView();else if(root.querySelector('.auth form').dataset.form!==S.view)root.innerHTML=authView();return}
@@ -550,14 +553,16 @@ function render(){const root=$('#root');
   updRefresh();
   const qFocused=document.activeElement&&document.activeElement.id==='q';
   if(qFocused&&S.tab==='loans')$('#loanList').innerHTML=loansListHTML();
-  else $('#view').innerHTML=!S.loaded?'<div class="skel" style="height:150px"></div><div class="skel"></div><div class="skel"></div>':({home:vHome,loans:vLoans,reps:vReps,people:vPeople})[S.tab]();
+  else $('#view').innerHTML=!S.loaded?'<div class="skel" style="height:150px"></div><div class="skel"></div><div class="skel"></div>':({home:vHome,loans:vLoans,reps:vReps,people:vPeople,cust:vCust})[S.tab]();
+  document.querySelectorAll('.cust-tab').forEach(b=>b.style.display=S.cu.pairs.length?'':'none');
+  if(S.tab==='cust'&&!S.cu.pairs.length)S.tab='home';
   document.querySelectorAll('.nav button[data-act=tab],.snav button[data-act=tab]').forEach(x=>x.classList.toggle('on',x.dataset.id===S.tab));
   $('#peopleList').innerHTML=S.people.map(p=>`<option value="${esc(p.name)}">`).join('');
-  if(S.sheet&&['loan','voucher','person','account','trv','stmt'].includes(S.sheet.type))renderSheet();
+  if(S.sheet&&['loan','voucher','person','account','trv','stmt','cuv'].includes(S.sheet.type))renderSheet();
 }
 function sideHTML(){const t=S.loaded?todo().length:0;const I=k=>NAV.match(new RegExp('data-id="'+k+'"><svg[^]*?</svg>'))[0].replace(/^data-id="\w+">/,'');
   return `<div class="brand"><div class="logo">${IC.logo.replace(/34px/g,'24px')}</div><div><h1 style="font-size:22px">سلفتي</h1><p>السلف والتسليم والحسابات</p></div></div>
-  <div class="snav">${[['home','الرئيسية'],['loans','السلف'],['reps','الحركات'],['people','الحسابات']].map(([k,n])=>`<button data-act="tab" data-id="${k}">${I(k)}${n}${k==='home'&&t?`<span class="cnt">${t}</span>`:''}</button>`).join('')}</div>
+  <div class="snav">${[['home','الرئيسية'],['loans','السلف'],['reps','الحركات'],...(S.cu.pairs.length?[['cust','باقي العهدة']]:[]),['people','الحسابات']].map(([k,n])=>`<button data-act="tab" data-id="${k}">${I(k)}${n}${k==='home'&&t?`<span class="cnt">${t}</span>`:''}${k==='cust'&&cuTodo().length?`<span class="cnt">${cuTodo().length}</span>`:''}</button>`).join('')}</div>
   <button class="btn newbtn" data-act="fab">${IC.plus} عملية جديدة</button>
   ${S.me?`<button class="me" data-act="account" style="margin-top:auto">${avatar(S.me.name,'sm')}<div><b>${esc(S.me.name)}</b><small>${isAdmin()?'مدير':'موظف'} · حسابي</small></div></button>`:''}`}
 function updRefresh(){const b=$('#refBtn');if(!b)return;b.querySelector('svg').classList.toggle('spin',S.loading);$('#refTxt').textContent=S.loading?'تحديث…':(S.lastSync?ago(S.lastSync):'تحديث')}
@@ -613,7 +618,7 @@ function vHome(){
   if(isAdmin()&&S.people.filter(p=>p.has_login).length<2)h+=`<div class="lcard" style="margin-top:16px;background:linear-gradient(135deg,#EFEAFF,#FFEFF7)" data-act="newPerson"><div class="lc-top"><div class="av" style="background:linear-gradient(135deg,#6C5CE7,#EC4899)">${IC.user}</div><div class="lc-who"><b>أضف الموظفين</b><span>أعطِ كل موظف اسم مستخدم ورمزاً ليدخل ويعتمد سلفه بنفسه</span></div></div></div>`;
   if(!S.loans.length){h+=`<div style="margin-top:18px">${emptyBox('ابدأ بأول سلفة','سجّل سلفة أعطيتها لأحد، أو قدّم طلب سلفة.','<button class="btn pri" data-act="newRequest">'+IC.plus+' طلب سلفة</button>')}</div>`;return h}
   h+='<div class="cols"><div>';
-  if(t.length){h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div>`+t.slice(0,6).map(x=>x.t?trCard(x.t,true):x.r?repCard(x.r,true):loanCard(x.l,`<div class="hint" style="margin:10px 0 0;color:#B76E00;font-weight:700">● ${x.why}</div>`)).join('')}
+  if(t.length){h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div>`+t.slice(0,6).map(x=>x.cp?cuPayCard(x.cp,true):x.t?trCard(x.t,true):x.r?repCard(x.r,true):loanCard(x.l,`<div class="hint" style="margin:10px 0 0;color:#B76E00;font-weight:700">● ${x.why}</div>`)).join('')}
   else h+=`<div class="sec"><h2>بانتظار إجرائك</h2></div><div class="panel" style="padding:18px;color:var(--mut);text-align:center">لا يوجد شي ينتظر إجراءك ✨</div>`;
   h+='</div><div>';
   const ev=[];S.loans.forEach(l=>(l.log||[]).forEach(e=>ev.push({e,l})));ev.sort((a,b)=>(b.e.at||0)-(a.e.at||0));
@@ -713,8 +718,10 @@ function renderSheet(){const s=S.sheet;if(!s)return;const el=$('#sheet');const s
   else if(s.type==='trForm')h=trForm();
   else if(s.type==='trv')h=trSheet(s.id);
   else if(s.type==='stmt')h=stmtSheet(s.id,s.cp);
+  else if(s.type==='cuForm')h=cuForm(s.kind,s.id);
+  else if(s.type==='cuv')h=cuSheet(s.id);
   el.innerHTML=h;el.scrollTop=st;
-  if(['loanForm','repForm','personForm','editLoan','trForm'].includes(s.type))setTimeout(()=>el.querySelector('input:not([readonly]):not([type=date]):not([type=checkbox])')?.focus(),250)}
+  if(['loanForm','repForm','personForm','editLoan','trForm','cuForm'].includes(s.type))setTimeout(()=>el.querySelector('input:not([readonly]):not([type=date]):not([type=checkbox])')?.focus(),250)}
 
 function loanForm(kind){const m=S.me;const isReq=kind==='request';const adm=isAdmin();
   const fixedB=isReq&&!adm,fixedL=!isReq&&!adm;
@@ -916,6 +923,76 @@ function stmtSheet(pid,cp){const p=person(pid);if(!p)return head('كشف حسا�
    ${pend.length?`<div class="sec"><h2>بانتظار الاعتماد <small style="font-weight:500;color:var(--mut);font-size:12px">(ما تدخل في الرصيد)</small></h2></div><div class="panel" style="padding:4px 14px">${pend.map(x=>`<div class="cp-row" data-act="openMv" data-id="${x.k}:${x.id}"><div class="t"><b style="font-size:13.5px">${esc(x.desc)}</b><small>${fdate(x.date)} · ${x.cr?'إلى':'من'} ${esc(pname(x.other))}</small></div><span style="color:#B76E00;font-weight:800">${money(x.amount)}</span></div>`).join('')}</div>`:''}
    <div class="hint" style="margin-top:12px">«له» = مبالغ ${me?'دفعتها أنت':'دفعها'} لغيرك (سلفة صرفتها، سداد، أو تسليم). «عليه» = مبالغ ${me?'استلمتها':'استلمها'}. الرصيد الموجب يعني له عند الآخرين.</div>
    <div class="foot-acts"><button class="btn ghost" data-act="copyStmt" data-id="${pid}" data-cp="${cp||''}">${IC.copy} نسخ الكشف</button><button class="btn ghost" data-act="print">🖨️ طباعة</button></div></div>`}
+const CUST={open:{t:'مستحق',c:'amber'},settled:{t:'مسدد بالكامل',c:'green'},cancelled:{t:'ملغي',c:'gray'}};
+const CPST={pending:{t:'بانتظار اعتماد الاستلام',c:'amber'},confirmed:{t:'تم الاستلام',c:'green'},rejected:{t:'مرفوض',c:'rose'},cancelled:{t:'ملغي',c:'gray'}};
+const cuItem=id=>S.cu.items.find(i=>i.id===id);
+const cuPay=id=>S.cu.pays.find(x=>x.id===id);
+const cuPairOf=it=>S.cu.pairs.find(p=>p.id===it.pairId);
+const cuOwner=pr=>pr&&pr.ownerId===S.me?.id;
+const cuPaysOf=it=>S.cu.pays.filter(x=>x.itemId===it.id);
+const cuPaid=it=>cuPaysOf(it).filter(x=>x.status==='confirmed').reduce((a,x)=>a+x.amount,0);
+const cuPend=it=>cuPaysOf(it).filter(x=>x.status==='pending').reduce((a,x)=>a+x.amount,0);
+const cuRem=it=>Math.max(0,Math.round((it.amount-cuPaid(it))*100)/100);
+function cuTodo(){return S.cu.pays.filter(x=>{const it=cuItem(x.itemId);const pr=it&&cuPairOf(it);return x.status==='pending'&&pr&&pr.holderId===S.me?.id})}
+function cuItemCard(it){const pr=cuPairOf(it);const pct=it.amount?Math.min(100,cuPaid(it)/it.amount*100):0;const own=cuOwner(pr);const pend=cuPend(it);
+  return `<div class="lcard" data-act="openCu" data-id="${it.id}">
+   <div class="lc-top"><div class="av" style="background:linear-gradient(135deg,#F59E0B,#F97316)">💼</div><div class="lc-who"><b>باقي عهدة لـ ${esc(pname(pr.holderId))}</b><span>${fdate(it.date)} · ${esc(it.code)}</span></div><div class="lc-amt">${money(cuRem(it))}<small>ر.س</small></div></div>
+   <div class="tr-desc">📝 ${esc(it.description)}</div>
+   <div class="lc-mid">${chip(it.status,CUST)}${pend?`<span style="font-size:12px;color:#B76E00;font-weight:700">⏳ ${money(pend)} بانتظار الاعتماد</span>`:''}</div>
+   <div class="bar"><i style="width:${pct}%"></i></div><div class="lc-foot"><span>أصل الباقي ${money(it.amount)}</span><span>المستلم ${money(cuPaid(it))}</span></div>
+   ${own&&it.status==='open'&&cuRem(it)-pend>0.001?`<div class="inline-acts"><button class="btn pri" data-act="cuExec" data-id="${it.id}">💸 تنفيذ</button></div>`:''}</div>`}
+function cuPayCard(x,withActs){const it=cuItem(x.itemId);if(!it)return '';const pr=cuPairOf(it);const holder=pr.holderId===S.me.id,own=cuOwner(pr);
+  const acts=withActs&&x.status==='pending'?(holder?`<div class="inline-acts"><button class="btn green" data-act="cuConfirm" data-id="${x.id}">${IC.check} اعتماد الاستلام</button><button class="btn rose" data-act="cuReject" data-id="${x.id}">رفض</button></div>`:own?`<div class="inline-acts"><button class="btn ghost" data-act="cuCancelPay" data-id="${x.id}">إلغاء التنفيذ</button></div>`:''):'';
+  return `<div class="lcard" data-act="openCu" data-id="${it.id}">
+   <div class="lc-top">${avatar(pname(pr.ownerId))}<div class="lc-who"><b>تنفيذ من باقي العهدة</b><span>${esc(pname(pr.ownerId))} ← ${esc(pname(pr.holderId))}${x.method?' · '+esc(x.method):''}</span></div><div class="lc-amt" style="color:#0B8A7D">${money(x.amount)}<small>ر.س</small></div></div>
+   <div class="tr-desc">💼 ${esc(it.description)}${x.note?'\n📝 '+esc(x.note):''}</div>
+   <div class="lc-mid">${chip(x.status,CPST)}<span style="font-size:12.5px;color:var(--mut)">${fdate(x.date)}</span><span class="code">${esc(x.code)}</span></div>${acts}</div>`}
+function vCust(){return S.cu.pairs.map(pr=>{const own=cuOwner(pr);const items=S.cu.items.filter(i=>i.pairId===pr.id);
+  const open=items.filter(i=>i.status==='open');const rem=open.reduce((a,i)=>a+cuRem(i),0);const pend=open.reduce((a,i)=>a+cuPend(i),0);
+  const pendPays=S.cu.pays.filter(x=>x.status==='pending'&&items.some(i=>i.id===x.itemId));
+  const F=[['open','المستحقة'],['settled','المسددة'],['all','الكل']];const list=items.filter(i=>S.cf==='all'?true:i.status===S.cf).sort(byNew);
+  return `<div class="hero"><div class="hero-main"><div class="hero-l">${own?`الباقي لـ ${esc(pname(pr.holderId))} من العهدة`:`الباقي لك عند ${esc(pname(pr.ownerId))} من العهدة`}</div>
+    <div class="hero-n">${money(rem)}<small>ر.س</small></div><div class="hero-s">${open.length} بند مستحق${pend?` · ${money(pend)} بانتظار اعتماد الاستلام`:''} · خاص بين ${esc(pname(pr.ownerId))} و${esc(pname(pr.holderId))} 🔒</div></div>
+    ${own?`<button class="btn pri" style="margin-top:14px" data-act="newCu" data-id="${pr.id}">${IC.plus} تسجيل باقي عهدة</button>`:''}</div>
+   ${pendPays.length?`<div class="sec"><h2>${pr.holderId===S.me.id?'بانتظار اعتمادك للاستلام':'بانتظار اعتماد '+esc(pname(pr.holderId))}</h2></div><div class="grid2">${pendPays.map(x=>cuPayCard(x,true)).join('')}</div>`:''}
+   <div class="filters" style="margin-top:8px">${F.map(([k,t])=>`<button class="fbtn ${S.cf===k?'on':''}" data-act="cf" data-id="${k}">${t}</button>`).join('')}</div>
+   <div class="grid2">${list.length?list.map(cuItemCard).join(''):emptyBox('لا توجد بنود',own?'إذا نقص في العهدة المسلّمة، سجّل كم باقي له مع البيان.':'ما فيه باقي عهدة مسجّل لك.')}</div>`}).join('<div style="height:24px"></div>')}
+function cuForm(kind,id){const isPay=kind==='pay',isEdit=kind==='edit';const it=id&&cuItem(id);const pr=isPay||isEdit?cuPairOf(it):S.cu.pairs.find(p=>p.id===id);
+  if(isPay){const max=Math.round((cuRem(it)-cuPend(it))*100)/100;
+    return head('تنفيذ من باقي العهدة')+`<form class="sh-body" data-form="cuPay" data-id="${it.id}" autocomplete="off">
+     <div class="flow"><span>💸 ${esc(pname(pr.ownerId))} ينفّذ</span>${IC.arrow}<span>✅ ${esc(pname(pr.holderId))} يعتمد الاستلام</span></div>
+     <div class="tr-desc" style="margin:0 0 14px">💼 ${esc(it.description)}<br>الباقي: <b>${money(cuRem(it))}</b> ر.س${cuPend(it)?` · بانتظار اعتماد: ${money(cuPend(it))}`:''}</div>
+     <div class="fld"><label>المبلغ المدفوع (ر.س)</label><input class="inp amt-inp" name="amount" type="number" inputmode="decimal" min="0.01" step="any" required value="${max}">
+      <div class="chips-sel"><button type="button" data-act="amt" data-id="${max}">كامل الباقي</button><button type="button" data-act="amt" data-id="${Math.round(max/2*100)/100}">النصف</button></div></div>
+     <div class="row2"><div class="fld"><label>التاريخ</label>${dateField('date',today())}</div>
+     <div class="fld"><label>طريقة الدفع</label><select class="inp" name="method"><option>نقداً</option><option>تحويل بنكي</option><option>STC Pay</option><option>أخرى</option></select></div></div>
+     <div class="fld"><label>ملاحظة <small>(اختياري)</small></label><textarea class="inp" name="note" placeholder="مثال: دفعة أولى"></textarea></div>
+     <div class="hint">ما يُخصم المبلغ من الباقي إلا بعد ما يعتمد ${esc(pname(pr.holderId))} الاستلام.</div>
+     <button class="btn pri block" type="submit">💸 تنفيذ وإرسال للاعتماد</button></form>`}
+  return head(isEdit?'تعديل باقي العهدة':'تسجيل باقي عهدة')+`<form class="sh-body" data-form="cuAdd" data-id="${isEdit?it.id:pr.id}" data-edit="${isEdit?1:''}" autocomplete="off">
+   <div class="flow">💼 باقي لـ <b>${esc(pname(pr.holderId))}</b> من العهدة المسلّمة · 🔒 خاص بينكم</div>
+   <div class="fld"><label>كم باقي له (ر.س)</label><input class="inp amt-inp" name="amount" type="number" inputmode="decimal" min="0.01" step="any" required value="${isEdit?it.amount:''}" placeholder="0"></div>
+   <div class="fld"><label>التاريخ</label>${dateField('date',isEdit?it.date:today())}</div>
+   <div class="fld"><label>البيان <small>(إلزامي)</small></label><textarea class="inp" name="description" required placeholder="مثال: نقص في عهدة مشتريات شهر ديسمبر بعد تسليم الفواتير">${isEdit?esc(it.description):''}</textarea></div>
+   <button class="btn pri block" type="submit">${isEdit?'حفظ التعديل':'تسجيل'}</button></form>`}
+function cuSheet(id){const it=cuItem(id);if(!it)return head('باقي العهدة')+'<div class="sh-body">'+emptyBox('البند غير موجود','')+'</div>';
+  const pr=cuPairOf(it);const own=cuOwner(pr);const pays=cuPaysOf(it).sort(byNew);const pend=cuPend(it);const paid=cuPaid(it);
+  const x=CUST[it.status];const pct=it.amount?Math.min(100,paid/it.amount*100):0;
+  return head('باقي العهدة')+`<div class="sh-body">
+   <div class="dhero g-${x.c==='amber'?'amber':x.c}"><div style="display:flex;justify-content:space-between;align-items:center;position:relative;z-index:1"><span class="st">${x.t}</span><span class="cd">${esc(it.code)}</span></div>
+    <div class="amt">${money(cuRem(it))} <small>ر.س باقي</small></div>
+    <div class="bar"><i style="width:${pct}%"></i></div><div class="lc-foot"><span>الأصل ${money(it.amount)}</span><span>المستلم ${money(paid)}</span></div>
+    ${pend?`<div style="font-size:12.5px;margin-top:6px;opacity:.9">⏳ ${money(pend)} ر.س بانتظار اعتماد الاستلام</div>`:''}</div>
+   <div class="parties"><div class="party">${avatar(pname(pr.ownerId),'sm')}<div><small>المسؤول عن العهدة</small><b>${esc(pname(pr.ownerId))}</b></div></div><span class="arrow">${IC.arrow}</span>
+    <div class="party" style="justify-content:flex-end">${avatar(pname(pr.holderId),'sm')}<div><small>الباقي له</small><b>${esc(pname(pr.holderId))}</b></div></div></div>
+   <div class="info"><div><small>التاريخ</small><b>${fdate(it.date)}</b></div><div><small>سُجّل</small><b>${fdate(it.createdAt)}</b></div></div>
+   <div class="notes">📝 ${esc(it.description)}</div>
+   ${own&&it.status==='open'?`<div class="acts">${cuRem(it)-pend>0.001?`<button class="btn pri" data-act="cuExec" data-id="${it.id}">💸 تنفيذ</button>`:''}<button class="btn ghost" data-act="cuEdit" data-id="${it.id}">✏️ تعديل</button>${!paid&&!pend?`<button class="btn rose" data-act="cuCancelItem" data-id="${it.id}">إلغاء البند</button>`:''}</div>`:''}
+   <div class="sec"><h2>عمليات التنفيذ (${pays.length})</h2></div>
+   ${pays.length?pays.map(p=>`<div class="rrow"><div class="top2"><div><b>${money(p.amount)} ر.س</b> <small>· ${esc(p.method||'')} · ${fdate(p.date)} · ${esc(p.code)}</small></div>${chip(p.status,CPST)}</div>
+     ${p.note?`<div style="font-size:13px;margin-top:6px">📝 ${esc(p.note)}</div>`:''}${p.rejectNote?`<div style="font-size:13px;margin-top:6px;color:#C81E45">سبب الرفض: ${esc(p.rejectNote)}</div>`:''}
+     ${p.status==='pending'?(pr.holderId===S.me.id?`<div class="inline-acts"><button class="btn green" data-act="cuConfirm" data-id="${p.id}">اعتماد الاستلام</button><button class="btn rose" data-act="cuReject" data-id="${p.id}">رفض</button></div>`:own?`<div class="inline-acts"><button class="btn ghost" data-act="cuCancelPay" data-id="${p.id}">إلغاء التنفيذ</button></div>`:''):''}</div>`).join(''):'<div class="hint">لا توجد عمليات تنفيذ بعد.</div>'}
+   <div class="foot-acts"><button class="btn ghost" data-act="copyCu" data-id="${it.id}">${IC.copy} نسخ</button><button class="btn ghost" data-act="print">🖨️ طباعة</button></div></div>`}
 function personSheet(id){const p=person(id);if(!p)return head('الشخص')+'<div class="sh-body">'+emptyBox('غير موجود','')+'</div>';
   const b=balOf(p);const ls=S.loans.filter(l=>l.lenderId===p.id||l.borrowerId===p.id).sort(byNew);const isMe=p.id===S.me.id;
   return head('ملف الشخص')+`<div class="sh-body">
@@ -1002,6 +1079,15 @@ async function submitTr(f){const fd=new FormData(f);const fr=String(fd.get('from
   const selfRecv=to===S.me.name||(isAdmin()&&!S.people.find(p=>p.name===to)?.has_login);
   const ok=await act('slf_create_transfer',{p_from:fr,p_to:to,p_amount:amt,p_date:fd.get('date')||null,p_method:fd.get('method')||'',p_description:d},selfRecv?'سُجّلت الحركة واعتُمدت ✅':`أُرسلت الحركة إلى ${to} للاعتماد`);
   if(ok){closeSheet();S.tab='reps';S.mt='tr';render()}}
+async function submitCuAdd(f){const fd=new FormData(f);const amt=+fd.get('amount'),d=String(fd.get('description')||'').trim();
+  if(!(amt>0))return toast(ERR.BAD_AMOUNT,'err');if(!d)return toast(ERR.DESC_REQUIRED,'err');
+  const ok=f.dataset.edit?await act('slf_custody_item_op',{p_item:f.dataset.id,p_op:'edit',p_amount:amt,p_date:fd.get('date')||null,p_description:d},'تم حفظ التعديل')
+    :await act('slf_custody_add',{p_pair:f.dataset.id,p_amount:amt,p_date:fd.get('date')||null,p_description:d},'سُجّل باقي العهدة');
+  if(ok){if(f.dataset.edit)openSheet({type:'cuv',id:f.dataset.id});else{closeSheet();S.tab='cust';S.cf='open';render()}}}
+async function submitCuPay(f){const fd=new FormData(f);const it=cuItem(f.dataset.id);const amt=+fd.get('amount');if(!it)return;
+  if(!(amt>0))return toast(ERR.BAD_AMOUNT,'err');if(amt>cuRem(it)-cuPend(it)+0.001)return toast(ERR.EXCEEDS,'err');
+  const pr=cuPairOf(it);
+  if(await act('slf_custody_pay',{p_item:it.id,p_amount:amt,p_date:fd.get('date')||null,p_method:fd.get('method')||'',p_note:String(fd.get('note')||'').trim()},`أُرسل التنفيذ إلى ${pname(pr.holderId)} لاعتماد الاستلام`))openSheet({type:'cuv',id:it.id})}
 async function submitPin(f){const fd=new FormData(f);const nw=normPin(fd.get('new'));if(!/^[0-9]{4,8}$/.test(nw))return toast(ERR.BAD_PIN,'err');
   if(await act('slf_change_pin',{p_old:String(fd.get('old')||''),p_new:nw},'تم تغيير الرمز'))f.reset()}
 
@@ -1031,6 +1117,18 @@ const H={
   repHalf:()=>{const l=loan($('#repLoan').value);$('#repAmt').value=Math.round(remaining(l)/2*100)/100},
   editLoan:id=>openSheet({type:'editLoan',id}),
   newTr:()=>openSheet({type:'trForm'}),
+  newCu:id=>openSheet({type:'cuForm',kind:'add',id}),
+  openCu:id=>openSheet({type:'cuv',id}),
+  cuExec:id=>openSheet({type:'cuForm',kind:'pay',id}),
+  cuEdit:id=>openSheet({type:'cuForm',kind:'edit',id}),
+  cf:id=>{S.cf=id;render()},
+  cuConfirm:id=>once('c'+id,async()=>{const x=cuPay(id),it=x&&cuItem(x.itemId);if(!x)return;const pr=cuPairOf(it);
+    if(!await ask({title:'اعتماد الاستلام',msg:`أؤكد إني استلمت ${money(x.amount)} ر.س من ${pname(pr.ownerId)} من باقي العهدة.`,ok:'اعتماد'}))return;
+    await act('slf_custody_pay_op',{p_pay:id,p_op:'confirm',p_note:''},cuRem(it)-x.amount<=0.001?'تم الاستلام وسُدد البند بالكامل 🎉':'تم اعتماد الاستلام ✅')}),
+  cuReject:id=>once('c'+id,async()=>{const n=await ask({title:'رفض الاستلام',msg:'اكتب السبب (اختياري)',ok:'رفض',danger:true,input:true});if(!n)return;await act('slf_custody_pay_op',{p_pay:id,p_op:'reject',p_note:n===true?'':n},'تم الرفض')}),
+  cuCancelPay:id=>once('c'+id,async()=>{if(!await ask({title:'إلغاء التنفيذ',msg:'تبي تلغي هذا التنفيذ؟',ok:'إلغاء التنفيذ',danger:true}))return;await act('slf_custody_pay_op',{p_pay:id,p_op:'cancel',p_note:''},'تم الإلغاء')}),
+  cuCancelItem:id=>once('c'+id,async()=>{if(!await ask({title:'إلغاء البند',msg:'تبي تلغي هذا البند من باقي العهدة؟',ok:'إلغاء البند',danger:true}))return;if(await act('slf_custody_item_op',{p_item:id,p_op:'cancel'},'تم الإلغاء'))closeSheet()}),
+  copyCu:id=>{const it=cuItem(id),pr=cuPairOf(it);H.copyText(`باقي عهدة\nرقم: ${it.code}\nالتاريخ: ${fdate(it.date)}\nالمسؤول: ${pname(pr.ownerId)}\nالباقي له: ${pname(pr.holderId)}\nالمبلغ الأصلي: ${money(it.amount)} ر.س\nالمستلم: ${money(cuPaid(it))} ر.س\nالباقي: ${money(cuRem(it))} ر.س\nالبيان: ${it.description}\n\n`+cuPaysOf(it).map(p=>`${fdate(p.date)} | ${money(p.amount)} | ${CPST[p.status].t}`).join('\n'))},
   openTr:id=>openSheet({type:'trv',id}),
   openStmt:(id,el)=>openSheet({type:'stmt',id,cp:el.dataset.cp||null}),
   openMv:v=>{const[k,id]=v.split(':');if(k==='loan')openSheet({type:'loan',id});else if(k==='rep')openSheet({type:'voucher',kind:'rep',id});else openSheet({type:'trv',id})},
@@ -1065,7 +1163,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');
   if(!t){if(e.target.id==='sheetWrap')closeSheet();if(e.target.id==='dlg')dlgClose(false);if(e.target.id==='dp')closeDP();return}
   const f=H[t.dataset.act];if(f){e.stopPropagation();f(t.dataset.id,t,e)}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
-  const run={loan:submitLoan,rep:submitRep,person:submitPerson,login:submitAuth,setup:submitAuth,pin:submitPin,editLoan:submitEditLoan,note:submitNote,tr:submitTr}[f.dataset.form];
+  const run={loan:submitLoan,rep:submitRep,person:submitPerson,login:submitAuth,setup:submitAuth,pin:submitPin,editLoan:submitEditLoan,note:submitNote,tr:submitTr,cuAdd:submitCuAdd,cuPay:submitCuPay}[f.dataset.form];
   if(run){const b=f.querySelector('button[type=submit],button:not([type])');if(b)b.disabled=true;Promise.resolve(run(f)).finally(()=>{if(b)b.disabled=false})}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#loanList').innerHTML=loansListHTML()}});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.dp&&S.dp){S.dp[e.target.dataset.dp]=+e.target.value;renderDP();return}if(e.target.id==='repLoan'){const l=loan(e.target.value);$('#repAmt').value=remaining(l);$('#repCheck').innerHTML=repCheckHTML(l)}});

@@ -515,17 +515,19 @@ const localDay=v=>{if(!v)return '';if(String(v).length===10)return v;const d=new
 function movements(){const mv=[];
   S.loans.forEach(l=>{if(['active','closed'].includes(l.status))mv.push({k:'loan',id:l.id,from:l.lenderId,to:l.borrowerId,amount:+l.amount,date:localDay(l.disbursedAt)||l.date,ts:l.createdAt,desc:`صرف سلفة ${l.code}${l.notes?' – '+l.notes:''}`})});
   S.reps.forEach(r=>{const l=loan(r.loanId);if(l&&r.status==='confirmed')mv.push({k:'rep',id:r.id,from:l.borrowerId,to:l.lenderId,amount:+r.amount,date:r.date,ts:r.createdAt,desc:`سداد سلفة ${l.code} – سند ${r.code}${r.notes?' – '+r.notes:''}`})});
-  S.transfers.forEach(t=>{if(t.status==='confirmed')mv.push({k:'tr',id:t.id,from:t.fromId,to:t.toId,amount:+t.amount,date:t.date,ts:t.createdAt,desc:t.description+(t.method?` (${t.method})`:'')})});
   return mv.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0))}
 function statement(pid,cp){let bal=0,inn=0,ow=0;const byCp={};const lines=[];
   movements().forEach(m=>{if(m.from!==pid&&m.to!==pid)return;const other=m.from===pid?m.to:m.from;const cr=m.from===pid?m.amount:0,db=m.to===pid?m.amount:0;
     byCp[other]=(byCp[other]||0)+cr-db;if(cp&&other!==cp)return;bal+=cr-db;inn+=cr;ow+=db;lines.push({...m,other,cr,db,bal:Math.round(bal*100)/100})});
   Object.keys(byCp).forEach(k=>byCp[k]=Math.round(byCp[k]*100)/100);
   return {lines,inn,ow,net:Math.round(bal*100)/100,byCp}}
+function trLinesFor(pid,cp){return S.transfers.filter(t=>t.status==='confirmed'&&(t.fromId===pid||t.toId===pid)&&(!cp||t.fromId===cp||t.toId===cp))
+  .map(t=>({id:t.id,date:t.date,ts:t.createdAt,desc:t.description+(t.method?` (${t.method})`:''),other:t.fromId===pid?t.toId:t.fromId,gave:t.fromId===pid?t.amount:0,got:t.toId===pid?t.amount:0}))
+  .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0))}
 function pendingFor(pid,cp){const out=[];
   S.loans.forEach(l=>{if(PEND.includes(l.status)&&(l.lenderId===pid||l.borrowerId===pid)){const o=l.lenderId===pid?l.borrowerId:l.lenderId;if(!cp||o===cp)out.push({k:'loan',id:l.id,other:o,amount:l.amount,date:l.date,desc:`سلفة ${l.code} – ${ST[l.status].t}`,cr:l.lenderId===pid})}});
   S.reps.forEach(r=>{const l=loan(r.loanId);if(l&&r.status==='pending'&&(l.lenderId===pid||l.borrowerId===pid)){const o=l.lenderId===pid?l.borrowerId:l.lenderId;if(!cp||o===cp)out.push({k:'rep',id:r.id,other:o,amount:r.amount,date:r.date,desc:`سند سداد ${r.code} – بانتظار التأكيد`,cr:l.borrowerId===pid})}});
-  S.transfers.forEach(t=>{if(t.status==='pending'&&(t.fromId===pid||t.toId===pid)){const o=t.fromId===pid?t.toId:t.fromId;if(!cp||o===cp)out.push({k:'tr',id:t.id,other:o,amount:t.amount,date:t.date,desc:t.description+' – بانتظار اعتماد المستلم',cr:t.fromId===pid})}});
+  S.transfers.forEach(t=>{if(t.status==='pending'&&(t.fromId===pid||t.toId===pid)){const o=t.fromId===pid?t.toId:t.fromId;if(!cp||o===cp)out.push({k:'tr',id:t.id,other:o,amount:t.amount,date:t.date,desc:'تسليم: '+t.description+' – بانتظار اعتماد المستلم',cr:t.fromId===pid})}});
   return out}
 const balTxt=n=>Math.abs(n)<0.005?'<span style="color:var(--mut)">0</span>':n>0?`<span class="amt-g">${money(n)} له</span>`:`<span class="amt-r">${money(-n)} عليه</span>`;
 function todo(){const out=[];
@@ -676,7 +678,7 @@ function cpRows(pid,byCp){const ks=Object.keys(byCp).filter(k=>Math.abs(byCp[k])
   const me=pid===S.me.id;
   return ks.length?ks.map(k=>{const v=byCp[k];return `<div class="cp-row" data-act="openStmt" data-id="${pid}" data-cp="${k}">${avatar(pname(k),'sm')}<div class="t"><b>${esc(pname(k))}</b><small>${v>0?(me?'لك عنده':'له عنده'):(me?'عليك له':'عليه له')}</small></div><span class="${v>0?'amt-g':'amt-r'}">${money(Math.abs(v))}</span></div>`}).join(''):'<div class="hint" style="margin:6px 0">لا توجد أرصدة مفتوحة.</div>'}
 function vPeople(){const m=S.me;const b=balOf(m);
-  let h=`<div class="hero"><div class="hero-main"><div class="hero-l">صافي حسابك مع الجميع</div><div class="hero-n">${balTxt(b.net).replace(' له','<small> لك</small>').replace(' عليه','<small> عليك</small>')}</div>
+  let h=`<div class="hero"><div class="hero-main"><div class="hero-l">صافي حسابك من السلف</div><div class="hero-n">${balTxt(b.net).replace(' له','<small> لك</small>').replace(' عليه','<small> عليك</small>')}</div>
     <div class="hero-s">لك عند الناس ${money(b.inn)} · عليك للناس ${money(b.ow)}</div></div>
     <div style="flex:1;margin-top:12px"><button class="btn pri block" data-act="openStmt" data-id="${m.id}">📄 كشف حسابي</button></div></div>
   <div class="cols" style="margin-top:6px"><div><div class="sec"><h2>أرصدتي مع الأطراف</h2></div><div class="panel" style="padding:4px 14px">${cpRows(m.id,b.byCp)}</div></div>`;
@@ -890,7 +892,7 @@ function trForm(){const m=S.me;const adm=isAdmin();
    <div class="row2"><div class="fld"><label>التاريخ</label>${dateField('date',today())}</div>
    <div class="fld"><label>طريقة التسليم</label><select class="inp" name="method"><option>نقداً</option><option>تحويل بنكي</option><option>شيك</option><option>STC Pay</option><option>أخرى</option></select></div></div>
    <div class="fld"><label>البيان <small>(إلزامي)</small></label><textarea class="inp" name="description" required placeholder="مثال: تسليم إيراد المحل ليوم الخميس، أو عهدة مشتريات…"></textarea></div>
-   <div class="hint">${adm?'':'لازم تكون أنت أحد الطرفين. '}إذا كنت أنت المستلم تُعتمد الحركة مباشرة، وإلا تنتظر اعتماد المستلم قبل ما تدخل في كشف الحساب.</div>
+   <div class="hint">${adm?'':'لازم تكون أنت أحد الطرفين. '}هذي حركة تحويل للتوثيق وما تُحسب سلفة أو ديناً. إذا كنت أنت المستلم تُعتمد مباشرة، وإلا تنتظر اعتماد المستلم.</div>
    <button class="btn pri block" type="submit">${IC.check} تسجيل الحركة</button></form>`}
 function trSheet(id){const t=tr(id);if(!t)return head('الحركة')+'<div class="sh-body">'+emptyBox('الحركة غير موجودة','')+'</div>';
   const sc={confirmed:['معتمد','green'],pending:['بانتظار الاعتماد','amber'],rejected:['مرفوض','rose'],cancelled:['ملغي','rose']}[t.status];
@@ -909,19 +911,23 @@ function trSheet(id){const t=tr(id);if(!t)return head('الحركة')+'<div clas
    <div class="sig"><div>توقيع المستلم</div><div>توقيع المسلِّم</div></div></div>
    ${acts}
    <div class="foot-acts"><button class="btn ghost" data-act="copyTr" data-id="${t.id}">${IC.copy} نسخ</button><button class="btn ghost" data-act="print">🖨️ طباعة</button>${isAdmin()?`<button class="btn rose" data-act="trDel" data-id="${t.id}">حذف</button>`:''}</div></div>`}
-function stmtSheet(pid,cp){const p=person(pid);if(!p)return head('كشف حساب');const st=statement(pid,cp||null);const pend=pendingFor(pid,cp||null);
-  const cps=Object.keys(statement(pid).byCp);const me=pid===S.me.id;
+function stmtSheet(pid,cp){const p=person(pid);if(!p)return head('كشف حساب');const st=statement(pid,cp||null);const pend=pendingFor(pid,cp||null);const trl=trLinesFor(pid,cp||null);
+  const cps=[...new Set([...Object.keys(statement(pid).byCp),...trLinesFor(pid).map(x=>x.other)])];const me=pid===S.me.id;
   return head('كشف حساب')+`<div class="sh-body">
    <div class="st-head">${avatar(p.name)}<div class="t"><b>${esc(p.name)}</b><small>${cp?'مع '+esc(pname(cp)):'مع جميع الأطراف'} · حتى ${fdate(today())}</small></div></div>
    ${cps.length>1||cp?`<div class="filters no-print"><button class="fbtn ${!cp?'on':''}" data-act="openStmt" data-id="${pid}">الكل</button>${cps.map(k=>`<button class="fbtn ${cp===k?'on':''}" data-act="openStmt" data-id="${pid}" data-cp="${k}">${esc(pname(k))}</button>`).join('')}</div>`:''}
-   <div class="sumg"><div><small>${me?'دفعت / سلّمت':'دفع / سلّم'} (له)</small><b class="amt-g">${money(st.inn)}</b></div><div><small>${me?'استلمت':'استلم'} (عليه)</small><b class="amt-r">${money(st.ow)}</b></div><div><small>الرصيد</small><b>${balTxt(st.net)}</b></div></div>
+   <div class="sumg"><div><small>${me?'سلف صرفتها وسداد دفعته':'سلف صرفها وسداد دفعه'} (له)</small><b class="amt-g">${money(st.inn)}</b></div><div><small>${me?'سلف استلمتها وسداد استلمته':'سلف استلمها وسداد استلمه'} (عليه)</small><b class="amt-r">${money(st.ow)}</b></div><div><small>الرصيد</small><b>${balTxt(st.net)}</b></div></div>
    ${!cp&&Object.keys(st.byCp).length?`<div class="sec"><h2>الرصيد مع كل طرف</h2></div><div class="panel" style="padding:4px 14px">${cpRows(pid,st.byCp)}</div>`:''}
-   <div class="sec"><h2>الحركات المعتمدة (${st.lines.length})</h2></div>
+   <div class="sec"><h2>السلف والسداد (${st.lines.length})</h2></div>
    ${st.lines.length?`<table class="stmt"><thead><tr><th>التاريخ</th><th>البيان</th>${cp?'':'<th>الطرف</th>'}<th class="num">له</th><th class="num">عليه</th><th class="num">الرصيد</th></tr></thead><tbody>
     ${st.lines.map(l=>`<tr class="clk" data-act="openMv" data-id="${l.k}:${l.id}"><td class="d">${fdate(l.date)}</td><td class="b">${esc(l.desc)}</td>${cp?'':`<td class="c">${l.cr?'إلى':'من'} ${esc(pname(l.other))}</td>`}<td class="num cr ${l.cr?'':'nil'}">${l.cr?`<span class="amt-g">${money(l.cr)}</span>`:''}</td><td class="num db ${l.db?'':'nil'}">${l.db?`<span class="amt-r">${money(l.db)}</span>`:''}</td><td class="num bal">${balTxt(l.bal)}</td></tr>`).join('')}
-    </tbody><tfoot><tr><td class="b" colspan="${cp?2:3}">الإجمالي</td><td class="num cr"><span class="amt-g">${money(st.inn)}</span></td><td class="num db"><span class="amt-r">${money(st.ow)}</span></td><td class="num bal">${balTxt(st.net)}</td></tr></tfoot></table>`:'<div class="panel" style="padding:18px;text-align:center;color:var(--mut)">لا توجد حركات معتمدة.</div>'}
+    </tbody><tfoot><tr><td class="b" colspan="${cp?2:3}">الإجمالي</td><td class="num cr"><span class="amt-g">${money(st.inn)}</span></td><td class="num db"><span class="amt-r">${money(st.ow)}</span></td><td class="num bal">${balTxt(st.net)}</td></tr></tfoot></table>`:'<div class="panel" style="padding:18px;text-align:center;color:var(--mut)">لا توجد سلف أو سدادات.</div>'}
+   ${trl.length?`<div class="sec"><h2>🔁 التسليم والاستلام (${trl.length}) <small style="font-weight:500;color:var(--mut);font-size:12px">تحويلات موثّقة، ما تأثر على الرصيد</small></h2></div>
+    <table class="stmt"><thead><tr><th>التاريخ</th><th>البيان</th><th>الطرف</th><th class="num">${me?'سلّمت':'سلّم'}</th><th class="num">${me?'استلمت':'استلم'}</th></tr></thead><tbody>
+    ${trl.map(l=>`<tr class="clk" data-act="openTr" data-id="${l.id}"><td class="d">${fdate(l.date)}</td><td class="b">${esc(l.desc)}</td><td class="c">${l.gave?'إلى':'من'} ${esc(pname(l.other))}</td><td class="num cr ${l.gave?'':'nil'}">${l.gave?`<span style="color:#6D3FE0;font-weight:800">${money(l.gave)}</span>`:''}</td><td class="num db ${l.got?'':'nil'}">${l.got?`<span style="color:#6D3FE0;font-weight:800">${money(l.got)}</span>`:''}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td class="b" colspan="3">الإجمالي</td><td class="num cr">${money(trl.reduce((a,l)=>a+l.gave,0))}</td><td class="num db">${money(trl.reduce((a,l)=>a+l.got,0))}</td></tr></tfoot></table>`:''}
    ${pend.length?`<div class="sec"><h2>بانتظار الاعتماد <small style="font-weight:500;color:var(--mut);font-size:12px">(ما تدخل في الرصيد)</small></h2></div><div class="panel" style="padding:4px 14px">${pend.map(x=>`<div class="cp-row" data-act="openMv" data-id="${x.k}:${x.id}"><div class="t"><b style="font-size:13.5px">${esc(x.desc)}</b><small>${fdate(x.date)} · ${x.cr?'إلى':'من'} ${esc(pname(x.other))}</small></div><span style="color:#B76E00;font-weight:800">${money(x.amount)}</span></div>`).join('')}</div>`:''}
-   <div class="hint" style="margin-top:12px">«له» = مبالغ ${me?'دفعتها أنت':'دفعها'} لغيرك (سلفة صرفتها، سداد، أو تسليم). «عليه» = مبالغ ${me?'استلمتها':'استلمها'}. الرصيد الموجب يعني له عند الآخرين.</div>
+   <div class="hint" style="margin-top:12px">الرصيد يُحسب من السلف والسداد فقط: «له» = سلفة صرفها أو سداد دفعه، «عليه» = سلفة استلمها أو سداد استلمه. التسليم والاستلام تحويلات للتوثيق وما تُحسب ديناً.</div>
    <div class="foot-acts"><button class="btn ghost" data-act="copyStmt" data-id="${pid}" data-cp="${cp||''}">${IC.copy} نسخ الكشف</button><button class="btn ghost" data-act="print">🖨️ طباعة</button></div></div>`}
 const CUST={open:{t:'مستحق',c:'amber'},settled:{t:'مسدد بالكامل',c:'green'},cancelled:{t:'ملغي',c:'gray'}};
 const CPST={pending:{t:'بانتظار اعتماد الاستلام',c:'amber'},confirmed:{t:'تم الاستلام',c:'green'},rejected:{t:'مرفوض',c:'rose'},cancelled:{t:'ملغي',c:'gray'}};
@@ -1142,7 +1148,7 @@ const H={
   print:()=>{try{window.print()}catch(e){toast('الطباعة غير متاحة هنا','err')}},
   copyTr:id=>{const t=tr(id);H.copyText(`سند تسليم واستلام\nرقم: ${t.code}\nالتاريخ: ${fdate(t.date)}\nالمسلِّم: ${pname(t.fromId)}\nالمستلم: ${pname(t.toId)}\nالمبلغ: ${money(t.amount)} ر.س\nالطريقة: ${t.method||'-'}\nالبيان: ${t.description}\nالحالة: ${TST[t.status].t}`)},
   copyStmt:(pid,el)=>{const cp=el.dataset.cp||null;const st=statement(pid,cp);const strip=h=>h.replace(/<[^>]+>/g,'');
-    H.copyText(`كشف حساب: ${pname(pid)}${cp?' مع '+pname(cp):''}\nحتى ${fdate(today())}\n\n`+st.lines.map(l=>`${fdate(l.date)} | ${l.desc} | ${l.cr?'له '+money(l.cr):'عليه '+money(l.db)} | الرصيد: ${strip(balTxt(l.bal))}`).join('\n')+`\n\nالإجمالي: له ${money(st.inn)} · عليه ${money(st.ow)} · الرصيد: ${strip(balTxt(st.net))}`)},
+    H.copyText(`كشف حساب: ${pname(pid)}${cp?' مع '+pname(cp):''}\nحتى ${fdate(today())}\n\n`+st.lines.map(l=>`${fdate(l.date)} | ${l.desc} | ${l.cr?'له '+money(l.cr):'عليه '+money(l.db)} | الرصيد: ${strip(balTxt(l.bal))}`).join('\n')+`\n\nالإجمالي: له ${money(st.inn)} · عليه ${money(st.ow)} · الرصيد: ${strip(balTxt(st.net))}`+(trLinesFor(pid,cp).length?'\n\nالتسليم والاستلام (لا يؤثر على الرصيد):\n'+trLinesFor(pid,cp).map(l=>`${fdate(l.date)} | ${l.desc} | ${l.gave?'سلّم إلى '+pname(l.other)+' '+money(l.gave):'استلم من '+pname(l.other)+' '+money(l.got)}`).join('\n'):''))},
   dp:(name,el)=>openDP(name,el),
   dpNav:dir=>{const d=S.dp;d.m+=+dir;if(d.m<0){d.m=11;d.y--}if(d.m>11){d.m=0;d.y++}renderDP()},
   dpPick:iso=>{const d=S.dp;if(!d)return;d.form.querySelector(`input[name="${d.name}"]`).value=iso||'';d.btn.innerHTML=iso?esc(fdate(iso)):'<span style="color:#A3A1BC;font-weight:500">اختر التاريخ</span>';closeDP()},
